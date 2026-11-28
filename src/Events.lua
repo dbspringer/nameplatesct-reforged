@@ -62,11 +62,11 @@ end
 -- The Recorder's placeholder for a secret.
 local SECRET = "<secret>"
 
--- For a Trace only: the Nameplate that shows unit, "none" when there is no
--- such unit, "noPlate" when every Nameplate is publicly another unit, or a
--- secret when a secret answer hides which. Unlike plateFor, it tells these
--- apart, so a rule scored on a Trace knows when to keep a Hit.
-local function recordedPlate(unit)
+-- The fields below are for a Trace only, and each query runs in pcall: a
+-- call that fails gives "error", so a recording never stops the event from
+-- reaching Flow.
+
+local function searchPlate(unit)
 	local exists = UnitExists(unit)
 	if issecretvalue(exists) then
 		return SECRET
@@ -86,9 +86,17 @@ local function recordedPlate(unit)
 	return secret and SECRET or "noPlate"
 end
 
--- For a Trace only: the threat status of who on unit, 0 to 3, or "off" when
--- who is not on its threat table. A call that fails gives "error", so a
--- recording never stops the event from reaching Flow.
+-- The Nameplate that shows unit, "none" when there is no such unit,
+-- "noPlate" when every Nameplate is publicly another unit, or a secret when
+-- a secret answer hides which. Unlike plateFor, it tells these apart, so a
+-- rule scored on a Trace knows when to keep a Hit.
+local function recordedPlate(unit)
+	local ok, plate = pcall(searchPlate, unit)
+	return ok and plate or "error"
+end
+
+-- The threat status of who on unit, 0 to 3, or "off" when who is not on its
+-- threat table.
 local function recordedThreat(who, unit)
 	local ok, status = pcall(UnitThreatSituation, who, unit)
 	if not ok then
@@ -97,7 +105,25 @@ local function recordedThreat(who, unit)
 	if issecretvalue(status) then
 		return SECRET
 	end
-	return status == nil and "off" or status
+	if status == nil then
+		return "off"
+	end
+	return status
+end
+
+-- The pet's threat status on unit, or "none" with no pet.
+local function recordedPetThreat(unit)
+	local ok, hasPet = pcall(UnitExists, "pet")
+	if not ok then
+		return "error"
+	end
+	if issecretvalue(hasPet) then
+		return SECRET
+	end
+	if not hasPet then
+		return "none"
+	end
+	return recordedThreat("pet", unit)
 end
 
 -- The player or the pet, when the unit is one of them. A report on target or
@@ -208,12 +234,7 @@ local function onEvent(_, event, ...)
 			extra.petTargetPlate = recordedPlate("pettarget")
 		elseif event == "UNIT_COMBAT" and not entry.own and entry.canAttack ~= false then
 			extra.playerThreat = recordedThreat("player", unit)
-			local hasPet = UnitExists("pet")
-			if issecretvalue(hasPet) then
-				extra.petThreat = SECRET
-			else
-				extra.petThreat = hasPet and recordedThreat("pet", unit) or "none"
-			end
+			extra.petThreat = recordedPetThreat(unit)
 		end
 		ns.Recorder.Record(now, event, extra, ...)
 	end

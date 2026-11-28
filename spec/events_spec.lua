@@ -232,12 +232,15 @@ describe("Events, with a recording on", function()
 	end)
 
 	describe("with target, pet target, and threat answers", function()
-		local exists, same, threat
+		local exists, same, threat, threatCalls
 		local saved = {}
 		before_each(function()
 			saved.UnitExists, saved.UnitIsUnit = _G.UnitExists, _G.UnitIsUnit
 			exists, same, threat = {}, {}, {}
 			_G.UnitExists = function(unit)
+				if exists[unit] == "throw" then
+					error("bad unit " .. unit)
+				end
 				if exists[unit] ~= nil then
 					return exists[unit]
 				end
@@ -245,12 +248,17 @@ describe("Events, with a recording on", function()
 			end
 			_G.UnitIsUnit = function(a, b)
 				local answer = same[a .. "=" .. b]
+				if answer == "throw" then
+					error("bad unit " .. a)
+				end
 				if answer ~= nil then
 					return answer
 				end
 				return a == b
 			end
+			threatCalls = 0
 			_G.UnitThreatSituation = function(who, unit)
+				threatCalls = threatCalls + 1
 				local answer = threat[who]
 				if answer == "throw" then
 					error("bad unit " .. unit)
@@ -300,6 +308,10 @@ describe("Events, with a recording on", function()
 			fire("UNIT_COMBAT", "nameplate1", "WOUND", "", "<secret>", 1)
 			assert.are.same({ "<secret>", "error" }, { recorded.UNIT_COMBAT.playerThreat, recorded.UNIT_COMBAT.petThreat })
 
+			threat.pet = false
+			fire("UNIT_COMBAT", "nameplate1", "WOUND", "", "<secret>", 1)
+			assert.are.equal(false, recorded.UNIT_COMBAT.petThreat)
+
 			exists.pet = false
 			fire("UNIT_COMBAT", "nameplate1", "WOUND", "", "<secret>", 1)
 			assert.are.equal("none", recorded.UNIT_COMBAT.petThreat)
@@ -308,9 +320,8 @@ describe("Events, with a recording on", function()
 			assert.are.same({ nil, nil }, { recorded.UNIT_COMBAT.playerThreat, recorded.UNIT_COMBAT.petThreat })
 		end)
 
-		it("gives Flow none of these fields, with or without a recording", function()
-			exists.target, exists.pettarget, exists.pet = true, true, true
-			threat.player = 3
+		-- Flow behind Events, replaced with one that keeps the entries it gets.
+		local function catchFlow()
 			local pushed = {}
 			local new = ns.Flow.New
 			ns.Flow.New = function()
@@ -319,13 +330,35 @@ describe("Events, with a recording on", function()
 			finally(function()
 				ns.Flow.New = new
 			end)
+			return pushed
+		end
+
+		it("still gives Flow the event when a recording's query fails", function()
+			exists.target, exists.pet = true, "throw"
+			exists.pettarget = "throw"
+			same["target=nameplate1"] = "throw"
+			local pushed = catchFlow()
+			startWithPlates()
+			fire("PLAYER_SWING", 2.6, 0)
+			assert.are.same({ "error", "error" }, { recorded.PLAYER_SWING.targetPlate, recorded.PLAYER_SWING.petTargetPlate })
+			fire("UNIT_COMBAT", "nameplate1", "WOUND", "", "<secret>", 1)
+			assert.are.equal("error", recorded.UNIT_COMBAT.petThreat)
+			assert.are.same({ "PLAYER_SWING", "UNIT_COMBAT" }, { pushed[3][2], pushed[4][2] })
+		end)
+
+		it("gives Flow none of these fields, and asks for no threat with no recording", function()
+			exists.target, exists.pettarget, exists.pet = true, true, true
+			threat.player = 3
+			local pushed = catchFlow()
 			for _, on in ipairs({ true, false }) do
 				recording = on
+				threatCalls = 0
 				startWithPlates()
 				fire("COMBAT_LOG_MESSAGE", "|Ky1|k", 1, 1, 1, 0)
 				fire("PLAYER_SWING", 2.6, 0)
 				fire("UNIT_COMBAT", "nameplate1", "WOUND", "", "<secret>", 1)
 			end
+			assert.are.equal(0, threatCalls)
 			assert.are.equal(10, #pushed)
 			for _, entry in ipairs(pushed) do
 				for _, key in ipairs({ "targetPlate", "petTargetPlate", "playerThreat", "petThreat" }) do
