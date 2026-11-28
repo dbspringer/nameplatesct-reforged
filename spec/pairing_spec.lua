@@ -625,6 +625,20 @@ describe("Pairing", function()
 				{ decided[lashHit.entry], decided[brandHit.entry], decided[fire.entry], decided[rival.entry] })
 		end)
 
+		-- Codex on PR #106: a group mate's Fire Hit comes first in a frame with a
+		-- Brand Proc and a Corruption tick, each Hit after its own line. Only the
+		-- Brand hint keeps the rival from the tick line (see PROC_HINTS).
+		it("keeps a Corruption tick line from a group mate's Hit first in a Brand Proc's frame", function()
+			local mob, other = {}, {}
+			local lashLine, lashHit = line(5.1, "direct"), hitOn(5.1, mob, SHADOW)
+			local rival, direct, brand = hitOn(5.12, other, FIRE), line(5.12, "direct"), hitOn(5.12, mob, SHADOW)
+			local tickLine, tick = line(5.12, "tick"), hitOn(5.12, mob, SHADOW)
+			local decided = pair({ cast(0, CORRUPTION), lashCast(5), lashLine, lashHit, rival, direct, brand, tickLine, tick },
+				nil, "WARLOCK")
+			assert.are.same({ false, direct.entry, tickLine.entry },
+				{ decided[rival.entry], decided[brand.entry], decided[tick.entry] })
+		end)
+
 		-- The player's Hit is the first after its direct line, so a Hit of a
 		-- cast still in flight on another mob, later in the frame, does not take
 		-- the line from the Brand Proc's Hit.

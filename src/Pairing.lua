@@ -83,7 +83,10 @@ local School = ns.School
 -- Demonic Brand. No Trace has a Paladin player in a group, so that hint is
 -- untested there. A Rogue's Instant Poison has none: no cast tells the poison
 -- on a weapon, and Touch of the Grave is a Shadow Proc of the same swings. A
--- Weapon Proc's Hit comes too late for such a window.
+-- Weapon Proc's Hit comes too late for such a window. Since the line-order
+-- rule (see hitAfterLine), a hint changes no Trace Hit; it still keeps a
+-- group mate's Hit first in a Proc's frame from taking a tick line there,
+-- which the tick check alone cannot (pairing_spec, PR #106).
 local PROC_HINTS = {
 	WARLOCK = { school = School.SHADOW, window = BRAND_PROC_WINDOW, petSwing = true, petSpell = true },
 	PALADIN = { school = School.HOLY, window = SEAL_PROC_WINDOW, swing = true, seal = true },
