@@ -848,6 +848,35 @@ describe("Pairing", function()
 			assert.are.equal(swing.entry, decided[offDelay.entry])
 		end)
 
+		-- Codex on PR #110: a hide after the swing's Hit was due does not explain
+		-- a missing Hit, and the player's longer wait must not count one.
+		it("still gives a player's melee line to its off-delay Hit when a Nameplate hides after the pet's window", function()
+			local records = swings({}, 1, 0.6, 6)
+			local swing, offDelay = line(20, "swing"), hit(20.8, "nameplate1", 1)
+			entryCount = entryCount + 1
+			local hide = { kind = "hide", time = 21.2, entry = entryCount }
+			records[#records + 1], records[#records + 2], records[#records + 3] = swing, offDelay, hide
+			local decided = pair(records)
+			assert.are.equal(swing.entry, decided[offDelay.entry])
+		end)
+
+		-- Codex on PR #110: an older player line, which waits longer, must not
+		-- hold back the end of a younger pet line's window, or the pet's next
+		-- swing pairs before its fourth Swing Delay is learned.
+		it("learns a pet swing's delay when its window ends, though an older player line still waits", function()
+			local records = swings({}, 1, 0.7, 3, true)
+			local miss = line(20, "swingMiss")
+			local petLine, petHit = line(20.02, "swing"), hit(20.72, "nameplate1", 1)
+			petLine.pet = true
+			local nextLine, rival, real = line(21.15, "swing"), hit(21.45, "nameplate2", 1), hit(21.85, "nameplate1", 1)
+			nextLine.pet = true
+			for _, record in ipairs({ miss, petLine, petHit, nextLine, rival, real }) do
+				records[#records + 1] = record
+			end
+			local decided = pair(records)
+			assert.are.same({ false, nextLine.entry }, { decided[rival.entry], decided[real.entry] })
+		end)
+
 		it("learns no Swing Delay from a Hit that took another Log Line", function()
 			-- Four swings whose Hit never came, each with a physical spell's Hit
 			-- and line 0.8 s later, in the swing's window.

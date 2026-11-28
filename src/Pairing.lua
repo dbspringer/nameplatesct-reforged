@@ -544,15 +544,23 @@ function Pairing.New(options)
 	-- the window ends: the swing's own Hit did not come. Two melee
 	-- lines of one sort whose windows overlap are both unclean: the Hits cannot
 	-- tell which is whose. The frame's Empty Report, empty, does not count.
+	-- The player's and the pet's windows differ in length, so each window
+	-- ends on its own time, not in the order the lines came.
 	local function learnSwingDelays(time, hits, lines, empty)
-		while openSwings[1] and time - openSwings[1].line.time > meleeTo(openSwings[1].line) do
-			local swing = table.remove(openSwings, 1)
-			if swing.hits == 1 and not swing.crowded and not swing.hit.tookOtherLine then
-				local delays = delaysOf(swing.line)
-				delays[#delays + 1] = swing.delay
-				if #delays > SWING_DELAY_KEEP then
-					table.remove(delays, 1)
+		local at = 1
+		while openSwings[at] do
+			local swing = openSwings[at]
+			if time - swing.line.time > meleeTo(swing.line) then
+				table.remove(openSwings, at)
+				if swing.hits == 1 and not swing.crowded and not swing.hit.tookOtherLine then
+					local delays = delaysOf(swing.line)
+					delays[#delays + 1] = swing.delay
+					if #delays > SWING_DELAY_KEEP then
+						table.remove(delays, 1)
+					end
 				end
+			else
+				at = at + 1
 			end
 		end
 		for _, hit in ipairs(hits) do
@@ -604,8 +612,10 @@ function Pairing.New(options)
 		if most - least > SWING_DELAY_NEAR then
 			return false
 		end
+		-- The hide window stays the pet's for every line, as it was tuned, so a
+		-- player line's longer wait does not count later hides.
 		for _, time in ipairs(hides) do
-			if time >= line.time and time <= line.time + meleeTo(line) then
+			if time >= line.time and time <= line.time + ns.LineKind.LONGEST_PET_SWING_DELAY then
 				return true
 			end
 		end
@@ -787,22 +797,29 @@ function Pairing.New(options)
 			local found = index and claim(table.remove(waitingLines, index)) or nil
 			onDecision(hit, found, found and "late")
 		end
-		while waitingLines[1] and now - waitingLines[1].time > (waitingLines[1].mayBeProc and PROC_TO or meleeTo(waitingLines[1])) do
-			local line = table.remove(waitingLines, 1)
-			-- A Hit in the line's window is likelier the line's than one that
-			-- came too early for it, unless the swing lost its Hit. Until now
-			-- the Hit waited on the line, so it took no other line.
-			if line.offDelay then
-				if line.early then
-					onDecision(line.early, nil)
+		-- Lines wait for different lengths, so each one ends on its own time.
+		local index = 1
+		while waitingLines[index] do
+			local line = waitingLines[index]
+			if now - line.time <= (line.mayBeProc and PROC_TO or meleeTo(line)) then
+				index = index + 1
+			else
+				table.remove(waitingLines, index)
+				-- A Hit in the line's window is likelier the line's than one that
+				-- came too early for it, unless the swing lost its Hit. Until now
+				-- the Hit waited on the line, so it took no other line.
+				if line.offDelay then
+					if line.early then
+						onDecision(line.early, nil)
+					end
+					if lostItsHit(line) then
+						onDecision(line.offDelay, nil)
+					else
+						onDecision(line.offDelay, line, "melee")
+					end
+				elseif line.early then
+					onDecision(line.early, line, "melee")
 				end
-				if lostItsHit(line) then
-					onDecision(line.offDelay, nil)
-				else
-					onDecision(line.offDelay, line, "melee")
-				end
-			elseif line.early then
-				onDecision(line.early, line, "melee")
 			end
 		end
 	end
