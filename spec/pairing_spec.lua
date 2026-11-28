@@ -91,6 +91,18 @@ describe("Pairing", function()
 		end
 	end)
 
+	-- A dual-wield Warrior's swing Hits came up to 1.47 s after their swing
+	-- event (warrior-offhand, issue #109), and a pet's up to 1.1 s.
+	it("waits up to 1.5 s for the player's swing line, and 1.1 s for the pet's", function()
+		local playerLine, playerSwing = line(10, "swing"), hit(11.3, "nameplate1", 1)
+		local lateLine, lateSwing = line(20, "swing"), hit(21.55, "nameplate1", 1)
+		local petLine, petSwing = line(30, "swing"), hit(31.3, "nameplate1", 1)
+		petLine.pet = true
+		local decided = pair({ playerLine, playerSwing, lateLine, lateSwing, petLine, petSwing })
+		assert.are.same({ playerLine.entry, false, false },
+			{ decided[playerSwing.entry], decided[lateSwing.entry], decided[petSwing.entry] })
+	end)
+
 	it("gives the melee window to physical Hits only, and not to heals, which also report school 1", function()
 		local spellLine, spell = line(1), hit(1.5, "nameplate1", 32)
 		local healLine, heal = line(3), hit(3.5, "nameplate1", 1, "HEAL")

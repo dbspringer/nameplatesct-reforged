@@ -44,7 +44,16 @@ Pairing.SEAL_PROC_WINDOW = SEAL_PROC_WINDOW
 -- uses it too.
 local SEAL_DURATION = 30
 Pairing.SEAL_DURATION = SEAL_DURATION
-local MELEE_FROM, MELEE_TO = 0.25, ns.LineKind.LONGEST_SWING_DELAY
+local MELEE_FROM = 0.25
+-- How long a melee line waits for its Hit (see LineKind.LONGEST_PET_SWING_DELAY).
+-- Only a line known as the player's swing line waits longer.
+local function meleeTo(line)
+	if line.pet or not ns.LineKind.IsMelee(line.lineKind) then
+		return ns.LineKind.LONGEST_PET_SWING_DELAY
+	end
+	return ns.LineKind.LONGEST_PLAYER_SWING_DELAY
+end
+
 -- The Swing Delays of the player and of the pet, learned in the session from
 -- their clean swings: a melee line with one Hit in its window and no other
 -- melee line near. Each unit's delays sit in clusters 10 to 30 ms wide, one or
@@ -269,7 +278,7 @@ local function fits(hit, line, isShotTarget, atSwingDelay)
 	if line.mayBeProc and age >= 0 and age <= PROC_TO and isPhysical(hit) then
 		return "melee"
 	end
-	if age >= MELEE_FROM and age <= MELEE_TO and isPhysical(hit)
+	if age >= MELEE_FROM and age <= meleeTo(line) and isPhysical(hit)
 		and (not line.lineKind or (ns.LineKind.IsMelee(line.lineKind) and atSwingDelay(line, age))) then
 		return "melee"
 	end
@@ -536,7 +545,7 @@ function Pairing.New(options)
 	-- lines of one sort whose windows overlap are both unclean: the Hits cannot
 	-- tell which is whose. The frame's Empty Report, empty, does not count.
 	local function learnSwingDelays(time, hits, lines, empty)
-		while openSwings[1] and time - openSwings[1].line.time > MELEE_TO do
+		while openSwings[1] and time - openSwings[1].line.time > meleeTo(openSwings[1].line) do
 			local swing = table.remove(openSwings, 1)
 			if swing.hits == 1 and not swing.crowded and not swing.hit.tookOtherLine then
 				local delays = delaysOf(swing.line)
@@ -551,7 +560,7 @@ function Pairing.New(options)
 				and (hit.action ~= "WOUND" or isPhysical(hit)) then
 				for _, swing in ipairs(openSwings) do
 					local age = hit.time - swing.line.time
-					if age >= MELEE_FROM and age <= MELEE_TO and swing.reports == reportOf(hit) then
+					if age >= MELEE_FROM and age <= meleeTo(swing.line) and swing.reports == reportOf(hit) then
 						swing.hits, swing.hit, swing.delay = swing.hits + 1, hit, age
 					end
 				end
@@ -561,7 +570,7 @@ function Pairing.New(options)
 			if ns.LineKind.IsMelee(line.lineKind) then
 				local swing = { line = line, reports = ns.LineKind.Reports(line.lineKind), hits = 0 }
 				for _, other in ipairs(openSwings) do
-					if other.reports == swing.reports and line.time - other.line.time <= MELEE_TO then
+					if other.reports == swing.reports and line.time - other.line.time <= meleeTo(other.line) then
 						other.crowded, swing.crowded = true, true
 						break
 					end
@@ -596,7 +605,7 @@ function Pairing.New(options)
 			return false
 		end
 		for _, time in ipairs(hides) do
-			if time >= line.time and time <= line.time + MELEE_TO then
+			if time >= line.time and time <= line.time + meleeTo(line) then
 				return true
 			end
 		end
@@ -627,7 +636,7 @@ function Pairing.New(options)
 		for _, line in ipairs(waitingLines) do
 			local age = hit.time - line.time
 			if not line.offDelay and ns.LineKind.IsMelee(line.lineKind) and suits(hit, line)
-				and age >= MELEE_FROM and age <= MELEE_TO then
+				and age >= MELEE_FROM and age <= meleeTo(line) then
 				return line
 			end
 		end
@@ -778,7 +787,7 @@ function Pairing.New(options)
 			local found = index and claim(table.remove(waitingLines, index)) or nil
 			onDecision(hit, found, found and "late")
 		end
-		while waitingLines[1] and now - waitingLines[1].time > (waitingLines[1].mayBeProc and PROC_TO or MELEE_TO) do
+		while waitingLines[1] and now - waitingLines[1].time > (waitingLines[1].mayBeProc and PROC_TO or meleeTo(waitingLines[1])) do
 			local line = table.remove(waitingLines, 1)
 			-- A Hit in the line's window is likelier the line's than one that
 			-- came too early for it, unless the swing lost its Hit. Until now

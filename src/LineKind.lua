@@ -37,8 +37,14 @@ local KINDS = {
 local OWN_BY_SOURCE = { r = 0.70, g = 0.70, b = 0.70 }
 LineKind.OWN_BY_SOURCE = OWN_BY_SOURCE
 -- The longest a melee Hit comes after its Log Line: one Swing Delay. Pairing's
--- melee window ends here.
-LineKind.LONGEST_SWING_DELAY = 1.1
+-- melee window ends here: for the pet's swing lines and lines of no known kind
+-- at the first, for the player's swing lines at the second. A dual-wield
+-- Warrior's swing Hits came up to 1.47 s after their swing event (issue #109,
+-- warrior-offhand; also 1.12 to 1.26 s in issue #102's recording), and the
+-- pet's stayed under 1.1 s in the Warlock Traces, where a longer window lets
+-- group mates' Hits take the pet's lines.
+LineKind.LONGEST_PET_SWING_DELAY = 1.1
+LineKind.LONGEST_PLAYER_SWING_DELAY = 1.5
 -- The longest a Weapon Proc's Hit comes after its Log Line. Pairing keeps a proc
 -- line this long, and the adapter a Nameplate that hid, as the kill can hide it
 -- before the Hit comes. The longest seen is 1.41 s (a Shaman's Trace, issue #48).

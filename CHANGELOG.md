@@ -1,5 +1,9 @@
 # Changelog
 
+## 19
+
+- More of your melee swings now show their number, mostly with two weapons or a slow connection. Before, some went missing.
+
 ## 18
 
 - Bug-report recordings (`/nsctr record`) now also save your target, your pet's target, and your threat on each mob, to help fix more reports.
