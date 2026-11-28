@@ -1,5 +1,9 @@
 # Changelog
 
+## 18
+
+- Bug-report recordings (`/nsctr record`) now also save your target, your pet's target, and your threat on each mob, to help fix more reports.
+
 ## 17
 
 - Slam now shows its icon with the Improved Slam talent.
