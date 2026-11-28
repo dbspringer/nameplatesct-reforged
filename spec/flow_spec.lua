@@ -779,6 +779,31 @@ describe("Flow", function()
 		end
 	end)
 
+	-- warrior-offhand (issue #109): a Fury Warrior with two weapons, solo. Many
+	-- swing Hits came 1.1 to 1.47 s after their swing event, past the pet's
+	-- cap, and 40 of the 50 showed. The Labels are unsure, as the amounts are
+	-- secret, but the fight was solo on one mob at a time.
+	it("shows a dual-wield player's late swing Hits", function()
+		local trace, labels = Trace.LoadLabelled("warrior-offhand")
+		local swings = {}
+		for _, row in ipairs(labels) do
+			if row.spell == false and row.line then
+				swings[row.hit] = true
+			end
+		end
+		local total, shown = 0, 0
+		for _ in pairs(swings) do
+			total = total + 1
+		end
+		for _, result in ipairs(run(trace.entries, trace.header.class)) do
+			if swings[result.hit.entry] then
+				shown = shown + 1
+			end
+		end
+		assert.are.equal(50, total)
+		assert.is_true(shown >= 48, ("%d of %d swing Hits shown"):format(shown, total))
+	end)
+
 	-- Hellfire is a channel whose ticks hit the mobs near you as direct hits of
 	-- another spell ID, and also burn you, with a tick line in their frame.
 	-- Before it was an area spell, its Hits showed no icon; and before the

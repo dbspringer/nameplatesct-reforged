@@ -91,6 +91,18 @@ describe("Pairing", function()
 		end
 	end)
 
+	-- A dual-wield Warrior's swing Hits came up to 1.47 s after their swing
+	-- event (warrior-offhand, issue #109), and a pet's up to 1.1 s.
+	it("waits up to 1.5 s for the player's swing line, and 1.1 s for the pet's", function()
+		local playerLine, playerSwing = line(10, "swing"), hit(11.3, "nameplate1", 1)
+		local lateLine, lateSwing = line(20, "swing"), hit(21.55, "nameplate1", 1)
+		local petLine, petSwing = line(30, "swing"), hit(31.3, "nameplate1", 1)
+		petLine.pet = true
+		local decided = pair({ playerLine, playerSwing, lateLine, lateSwing, petLine, petSwing })
+		assert.are.same({ playerLine.entry, false, false },
+			{ decided[playerSwing.entry], decided[lateSwing.entry], decided[petSwing.entry] })
+	end)
+
 	it("gives the melee window to physical Hits only, and not to heals, which also report school 1", function()
 		local spellLine, spell = line(1), hit(1.5, "nameplate1", 32)
 		local healLine, heal = line(3), hit(3.5, "nameplate1", 1, "HEAL")
@@ -834,6 +846,35 @@ describe("Pairing", function()
 			records[#records + 1], records[#records + 2], records[#records + 3] = swing, offDelay, hide
 			local decided = pair(records)
 			assert.are.equal(swing.entry, decided[offDelay.entry])
+		end)
+
+		-- Codex on PR #110: a hide after the swing's Hit was due does not explain
+		-- a missing Hit, and the player's longer wait must not count one.
+		it("still gives a player's melee line to its off-delay Hit when a Nameplate hides after the pet's window", function()
+			local records = swings({}, 1, 0.6, 6)
+			local swing, offDelay = line(20, "swing"), hit(20.8, "nameplate1", 1)
+			entryCount = entryCount + 1
+			local hide = { kind = "hide", time = 21.2, entry = entryCount }
+			records[#records + 1], records[#records + 2], records[#records + 3] = swing, offDelay, hide
+			local decided = pair(records)
+			assert.are.equal(swing.entry, decided[offDelay.entry])
+		end)
+
+		-- Codex on PR #110: an older player line, which waits longer, must not
+		-- hold back the end of a younger pet line's window, or the pet's next
+		-- swing pairs before its fourth Swing Delay is learned.
+		it("learns a pet swing's delay when its window ends, though an older player line still waits", function()
+			local records = swings({}, 1, 0.7, 3, true)
+			local miss = line(20, "swingMiss")
+			local petLine, petHit = line(20.02, "swing"), hit(20.72, "nameplate1", 1)
+			petLine.pet = true
+			local nextLine, rival, real = line(21.15, "swing"), hit(21.45, "nameplate2", 1), hit(21.85, "nameplate1", 1)
+			nextLine.pet = true
+			for _, record in ipairs({ miss, petLine, petHit, nextLine, rival, real }) do
+				records[#records + 1] = record
+			end
+			local decided = pair(records)
+			assert.are.same({ false, nextLine.entry }, { decided[rival.entry], decided[real.entry] })
 		end)
 
 		it("learns no Swing Delay from a Hit that took another Log Line", function()
