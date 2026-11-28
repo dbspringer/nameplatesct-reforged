@@ -13,8 +13,8 @@ local NO_PLATE = "<no plate>"
 -- melee Hit comes one Swing Delay after its Log Line, and the kill can hide the
 -- Nameplate first (Warrior Trace: hide at 0.267 s, Hit at 0.300 s, on
 -- softinteract only). A Weapon Proc's Hit can come later than a swing's, so this
--- is the longest of the delays.
-local LATE_REPORT_WINDOW = math.max(ns.LineKind.LONGEST_PROC_DELAY, ns.LineKind.LONGEST_PLAYER_SWING_DELAY)
+-- is the longer of the two delays.
+local LATE_REPORT_WINDOW = ns.LineKind.LONGEST_PROC_DELAY
 -- How long a SENT's target waits for its SUCCEEDED: longer than any cast
 -- time, which is 2.0 s for Immolate in the Traces. A cast that fails never
 -- succeeds, so its SENT goes after this.

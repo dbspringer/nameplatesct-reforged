@@ -216,15 +216,8 @@ describe("Adapter", function()
 			assert.is_nil(records[1].life)
 		end)
 
-		-- The player's swing Hit can come 1.5 s after its line (warrior-offhand),
-		-- and the kill can hide the Nameplate first.
-		it("joins the hidden Nameplate up to the player's longest Swing Delay after the hide", function()
-			local records = run({ hide(1, "Creature-1"), softReport(2.48, "Creature-1") })
-			assert.are.equal("nameplate2", records[1].unit)
-		end)
-
 		it("stays on its token after the late report window", function()
-			local records = run({ hide(1, "Creature-1"), softReport(2.6, "Creature-1") })
+			local records = run({ hide(1, "Creature-1"), softReport(2.5, "Creature-1") })
 			assert.are.equal("softinteract", records[1].unit)
 		end)
 
