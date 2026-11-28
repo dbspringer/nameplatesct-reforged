@@ -230,4 +230,108 @@ describe("Events, with a recording on", function()
 		fire("UNIT_COMBAT", "target", "WOUND", "", 29, 1)
 		assert.are.same({ plate = "nameplate1", canAttack = false, guid = "Creature-1" }, recorded.UNIT_COMBAT)
 	end)
+
+	describe("with target, pet target, and threat answers", function()
+		local exists, same, threat
+		local saved = {}
+		before_each(function()
+			saved.UnitExists, saved.UnitIsUnit = _G.UnitExists, _G.UnitIsUnit
+			exists, same, threat = {}, {}, {}
+			_G.UnitExists = function(unit)
+				if exists[unit] ~= nil then
+					return exists[unit]
+				end
+				return unit == "nameplate1" or unit == "nameplate2"
+			end
+			_G.UnitIsUnit = function(a, b)
+				local answer = same[a .. "=" .. b]
+				if answer ~= nil then
+					return answer
+				end
+				return a == b
+			end
+			_G.UnitThreatSituation = function(who, unit)
+				local answer = threat[who]
+				if answer == "throw" then
+					error("bad unit " .. unit)
+				end
+				return answer
+			end
+		end)
+		after_each(function()
+			_G.UnitExists, _G.UnitIsUnit, _G.UnitThreatSituation = saved.UnitExists, saved.UnitIsUnit, nil
+		end)
+
+		-- Shows two Nameplates, so a search can see a secret on one and a match on the other.
+		local function startWithPlates()
+			start()
+			fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+			fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
+		end
+
+		it("keeps the plates of target and pettarget on Log Lines, swings, and casts, and tells no unit, no plate, and a secret apart", function()
+			exists.target, exists.pettarget, exists.pet = true, true, true
+			same["target=nameplate2"] = true
+			same["pettarget=nameplate1"] = "<secret>"
+			startWithPlates()
+			fire("COMBAT_LOG_MESSAGE", "|Ky1|k", 1, 1, 1, 0)
+			assert.are.same({ "nameplate2", "<secret>" },
+				{ recorded.COMBAT_LOG_MESSAGE.targetPlate, recorded.COMBAT_LOG_MESSAGE.petTargetPlate })
+
+			exists.target, same["pettarget=nameplate1"] = false, nil
+			fire("PLAYER_SWING", 2.6, 1)
+			assert.are.same({ "none", "noPlate" }, { recorded.PLAYER_SWING.targetPlate, recorded.PLAYER_SWING.petTargetPlate })
+
+			-- A cast keeps its live target; only the pet's target is new.
+			exists.pettarget = "<secret>"
+			fire("UNIT_SPELLCAST_SUCCEEDED", "pet", "Cast-1", 3110)
+			assert.are.same({ "<secret>", nil },
+				{ recorded.UNIT_SPELLCAST_SUCCEEDED.petTargetPlate, recorded.UNIT_SPELLCAST_SUCCEEDED.targetPlate })
+		end)
+
+		it("keeps the player's and the pet's threat on a report on an enemy, and none on a report on the player", function()
+			exists.pet = true
+			threat.player, threat.pet = 3, nil
+			startWithPlates()
+			fire("UNIT_COMBAT", "nameplate1", "WOUND", "", "<secret>", 1)
+			assert.are.same({ 3, "off" }, { recorded.UNIT_COMBAT.playerThreat, recorded.UNIT_COMBAT.petThreat })
+
+			threat.player, threat.pet = "<secret>", "throw"
+			fire("UNIT_COMBAT", "nameplate1", "WOUND", "", "<secret>", 1)
+			assert.are.same({ "<secret>", "error" }, { recorded.UNIT_COMBAT.playerThreat, recorded.UNIT_COMBAT.petThreat })
+
+			exists.pet = false
+			fire("UNIT_COMBAT", "nameplate1", "WOUND", "", "<secret>", 1)
+			assert.are.equal("none", recorded.UNIT_COMBAT.petThreat)
+
+			fire("UNIT_COMBAT", "player", "WOUND", "", "<secret>", 1)
+			assert.are.same({ nil, nil }, { recorded.UNIT_COMBAT.playerThreat, recorded.UNIT_COMBAT.petThreat })
+		end)
+
+		it("gives Flow none of these fields, with or without a recording", function()
+			exists.target, exists.pettarget, exists.pet = true, true, true
+			threat.player = 3
+			local pushed = {}
+			local new = ns.Flow.New
+			ns.Flow.New = function()
+				return { Push = function(entry) pushed[#pushed + 1] = entry end, Tick = function() end }
+			end
+			finally(function()
+				ns.Flow.New = new
+			end)
+			for _, on in ipairs({ true, false }) do
+				recording = on
+				startWithPlates()
+				fire("COMBAT_LOG_MESSAGE", "|Ky1|k", 1, 1, 1, 0)
+				fire("PLAYER_SWING", 2.6, 0)
+				fire("UNIT_COMBAT", "nameplate1", "WOUND", "", "<secret>", 1)
+			end
+			assert.are.equal(10, #pushed)
+			for _, entry in ipairs(pushed) do
+				for _, key in ipairs({ "targetPlate", "petTargetPlate", "playerThreat", "petThreat" }) do
+					assert.is_nil(entry[key])
+				end
+			end
+		end)
+	end)
 end)
