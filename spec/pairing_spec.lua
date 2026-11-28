@@ -545,40 +545,30 @@ describe("Pairing", function()
 				{ decided[biteHit.entry], decided[fire.entry], decided[rival.entry] })
 		end)
 
+		-- A Proc's Hit comes after its line in its frame, and a group mate's Hit
+		-- before the line leaves it (see hitAfterLine). No cast fits a Proc, so
+		-- only the line order tells these frames apart.
+
 		-- warlock-zf: a group mate's Holy Hit came first in the frame of a Brand
 		-- Proc, whose line came just after the pet's landed swing line.
-		local function brandFrame(class)
+		it("gives a Warlock's direct line just after the pet's landed swing line to a Shadow Hit", function()
 			local swing = line(5, "swing")
 			swing.pet = true
 			local holy, direct, brand = hit(5.03, "nameplate2", 2), line(5.03, "direct"), hit(5.03, "nameplate1", SHADOW)
-			local decided = pair({ swing, holy, direct, brand }, nil, class)
-			return { decided[holy.entry], decided[brand.entry] }, direct.entry
-		end
-
-		it("gives a Warlock's direct line just after the pet's landed swing line to a Shadow Hit", function()
-			local decided, direct = brandFrame("WARLOCK")
-			assert.are.same({ false, direct }, decided)
+			local decided = pair({ swing, holy, direct, brand }, nil, "WARLOCK")
+			assert.are.same({ false, direct.entry }, { decided[holy.entry], decided[brand.entry] })
 		end)
 
 		-- No Trace has a Paladin player in a group, so this frame is built after
 		-- the Brand Proc's: a group mate's Fire Hit comes first in the frame of
 		-- a Seal Proc, whose line comes just after the player's landed swing
-		-- line. casts are the player's casts before it.
+		-- line.
 		local SEAL_OF_RIGHTEOUSNESS = 21084
-		local function sealProcFrame(class, casts)
+		it("gives a Paladin's direct line just after their landed swing line to a Holy Hit", function()
 			local swing = line(5, "swing")
 			local rival, direct, proc = hit(5.03, "nameplate2", FIRE), line(5.03, "direct"), hit(5.03, "nameplate1", 2)
-			local records = casts
-			for _, record in ipairs({ swing, rival, direct, proc }) do
-				records[#records + 1] = record
-			end
-			local decided = pair(records, nil, class)
-			return { decided[rival.entry], decided[proc.entry] }, direct.entry
-		end
-
-		it("gives a Paladin's direct line just after their landed swing line to a Holy Hit, with a Seal that procs", function()
-			local decided, direct = sealProcFrame("PALADIN", { cast(1, SEAL_OF_RIGHTEOUSNESS) })
-			assert.are.same({ false, direct }, decided)
+			local decided = pair({ cast(1, SEAL_OF_RIGHTEOUSNESS), swing, rival, direct, proc }, nil, "PALADIN")
+			assert.are.same({ false, direct.entry }, { decided[rival.entry], decided[proc.entry] })
 		end)
 
 		-- The pet's cast of Lash of Pain, which can make a Brand Proc on its
@@ -596,33 +586,6 @@ describe("Pairing", function()
 			local decided = pair({ lashCast(5), lashLine, lashHit, rival, direct, brand }, nil, "WARLOCK")
 			assert.are.same({ lashLine.entry, false, direct.entry },
 				{ decided[lashHit.entry], decided[rival.entry], decided[brand.entry] })
-		end)
-
-		-- After a Hit that the player's cast fits too, a Brand Proc is not sure,
-		-- so a group mate's Shadow Hit gets no hint.
-		it("gives no Brand hint for the pet's spell Hit that the player's cast fits too", function()
-			local mob = {}
-			local bolt = cast(5.05, SHADOW_BOLT)
-			bolt.targetLife = mob
-			local lashLine, lashHit = line(5.1, "direct"), hitOn(5.1, mob, SHADOW)
-			local boltLine, boltHit = line(5.11, "direct"), hitOn(5.11, mob, SHADOW)
-			local direct, fire, rival = line(5.13, "direct"), hitOn(5.13, mob, FIRE), hitOn(5.13, mob, SHADOW)
-			local decided = pair({ lashCast(5), bolt, lashLine, lashHit, boltLine, boltHit, direct, fire, rival }, nil,
-				"WARLOCK")
-			assert.are.same({ direct.entry, false }, { decided[fire.entry], decided[rival.entry] })
-		end)
-
-		-- The lines can come before both Hits, and the Brand Proc's Hit then
-		-- uses up the hint.
-		it("times a Brand hint from the pet's spell Hit's line", function()
-			local mob = {}
-			local lashLine, brandLine = line(5, "direct"), line(5.02, "direct")
-			local lashHit, brandHit = hitOn(5.05, mob, SHADOW), hitOn(5.05, mob, SHADOW)
-			local direct, fire, rival = line(5.08, "direct"), hitOn(5.08, mob, FIRE), hitOn(5.08, mob, SHADOW)
-			local decided = pair({ lashCast(4.9), lashLine, brandLine, lashHit, brandHit, direct, fire, rival }, nil,
-				"WARLOCK")
-			assert.are.same({ lashLine.entry, brandLine.entry, direct.entry, false },
-				{ decided[lashHit.entry], decided[brandHit.entry], decided[fire.entry], decided[rival.entry] })
 		end)
 
 		-- The player's Hit is the first after its direct line, so a Hit of a

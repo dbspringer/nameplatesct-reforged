@@ -29,19 +29,19 @@ local DIRECT_WINDOW = 1.5
 Pairing.DIRECT_WINDOW = DIRECT_WINDOW
 -- A Brand Proc's Log Line comes just after the pet's landed swing line that
 -- set it off: 284 of the 288 that a swing set off in warlock-zf came within
--- this, and no Shadow line of the player's did in the Warlock Traces. Spell
--- Identity uses it too.
+-- this, and no Shadow line of the player's did in the Warlock Traces. For
+-- Spell Identity.
 local BRAND_PROC_WINDOW = 0.06
 Pairing.BRAND_PROC_WINDOW = BRAND_PROC_WINDOW
 -- A Seal Proc comes just after the swing that landed it: 302 of 307 of
 -- Righteousness and all 7 of Command in the Traces, of all players, came within
 -- this of their swing's event, and 1 of 2 of Fury (no swing in the file for the
--- other). A live Paladin's 49 came up to 0.117 s after their swing line. Spell
--- Identity uses it too.
+-- other). A live Paladin's 49 came up to 0.117 s after their swing line. For
+-- Spell Identity.
 local SEAL_PROC_WINDOW = 0.15
 Pairing.SEAL_PROC_WINDOW = SEAL_PROC_WINDOW
--- A Seal's aura lasted its full 30.0 s in the Paladin Trace. Spell Identity
--- uses it too.
+-- A Seal's aura lasted its full 30.0 s in the Paladin Trace. For Spell
+-- Identity.
 local SEAL_DURATION = 30
 Pairing.SEAL_DURATION = SEAL_DURATION
 local MELEE_FROM, MELEE_TO = 0.25, ns.LineKind.LONGEST_SWING_DELAY
@@ -71,23 +71,6 @@ local HOLD = 0.15
 -- How much later than its time a held Hit can be decided, at the next Tick.
 Pairing.LATEST_DECISION = HOLD + SHOT_WINDOW
 local School = ns.School
--- The Proc of each class that has a hint. A Proc has no cast of its own, so a
--- landed Hit that can set it off is a hint of it: the Proc's school, how soon
--- after that Hit's line the Proc's line comes, and what sets it off. swing is
--- the player's landed swing line and petSwing the pet's; petSpell is the Hit
--- that is surely the pet's spell's, which hints only on its own mob. With
--- seal, a hint needs a Seal that procs on the player, as their casts tell it
--- (see ns.Seals): with none, or with one not known, as after a /reload, a
--- Holy Hit after a swing is no more the player's than another Hit, which can
--- be a Proc of theirs of another school. Nothing tells whether the pet has
--- Demonic Brand. No Trace has a Paladin player in a group, so that hint is
--- untested there. A Rogue's Instant Poison has none: no cast tells the poison
--- on a weapon, and Touch of the Grave is a Shadow Proc of the same swings. A
--- Weapon Proc's Hit comes too late for such a window.
-local PROC_HINTS = {
-	WARLOCK = { school = School.SHADOW, window = BRAND_PROC_WINDOW, petSwing = true, petSpell = true },
-	PALADIN = { school = School.HOLY, window = SEAL_PROC_WINDOW, swing = true, seal = true },
-}
 -- A Weapon Proc's Log Line is a spell's, but its Hit comes late like a swing's.
 -- A Shaman's Windfury lines (Trace from issue #48, 9 procs) came 0 to 0.122 s
 -- after the swing or Stormstrike that made them, and their Hits 0.143 to 1.41 s
@@ -328,18 +311,11 @@ function Pairing.New(options)
 	-- The player's and the pet's recent casts that can make a direct Hit, each
 	-- with its school, when its Hits can come until, the plate life of the
 	-- player's target for it, when its Hits must be there, and whether it makes
-	-- many Hits (see directHitsOf). A landed Hit that can set off the class's
-	-- Proc adds a hint of it (see PROC_HINTS): a hint is weaker than a cast. The
-	-- hint of the pet's spell Hit is only on its plate life, and only after its
-	-- line's frame (see Identity's newBrandTracker).
+	-- many Hits (see directHitsOf).
 	local directCasts = {}
-	local procHint = PROC_HINTS[options.class]
-	-- Until when the player's last Seal can proc, or nil when it has no proc
-	-- or a cast with a secret spell could have replaced it.
-	local sealProcsUntil
 
-	-- Adds the cast (time, school, and the optional life, many, hint, pet,
-	-- after, and for the player's area channel spellID, burnsSelf and interval)
+	-- Adds the cast (time, school, and the optional life, many, pet, and for
+	-- the player's area channel spellID, burnsSelf and interval)
 	-- for lasts seconds.
 	local function addDirectCast(cast, lasts)
 		for i = #directCasts, 1, -1 do
@@ -351,50 +327,38 @@ function Pairing.New(options)
 		directCasts[#directCasts + 1] = cast
 	end
 
-	-- The index of the cast that can best have made the Hit, when the Hit is an
-	-- enemy's WOUND of its school, and its rank: 2 for a cast, 1 for a hint.
-	-- With single, only of a cast or hint of one Hit. A pet's cast says nothing
-	-- of its target, so it counts on any unit.
+	-- The index of the cast that can have made the Hit, when the Hit is an
+	-- enemy's WOUND of its school. With single, only of a cast of one Hit. A
+	-- pet's cast says nothing of its target, so it counts on any unit.
 	local function castOf(hit, single)
 		if hit.action ~= "WOUND" or OWN_UNITS[hit.unit] or isZeroWound(hit) or issecretvalue(hit.school) then
-			return nil, 0
+			return nil
 		end
-		local hintAt
 		for i, cast in ipairs(directCasts) do
-			if cast.school == hit.school and (hit.time > cast.time or hit.time == cast.time and not cast.after)
-				and hit.time <= cast.ends
+			if cast.school == hit.school and hit.time >= cast.time and hit.time <= cast.ends
 				and (not cast.life or cast.life == hit.life) and not (single and cast.many) then
-				if not cast.hint then
-					return i, 2
-				end
-				hintAt = hintAt or i
+				return i
 			end
 		end
-		return hintAt, hintAt and 1 or 0
 	end
 
-	local function castRank(hit)
-		local _, rank = castOf(hit)
-		return rank
+	local function castFits(hit)
+		return castOf(hit) ~= nil
 	end
 
 	-- A Hit that took a Log Line other than a melee one is that line's, so no
 	-- swing learns its delay from it (see learnSwingDelays). A Hit that took a
-	-- direct line uses up the cast or hint of one Hit that can best have made
-	-- it (see castOf), so a later Hit of a group mate's with that school cannot
-	-- take the direct line of another spell of the player's. A Hit that used
-	-- up the pet's cast, when no other cast fits it, is surely the pet's, so it
-	-- can add a hint of a Proc.
+	-- direct line uses up the cast of one Hit that can have made it (see
+	-- castOf), so a later Hit of a group mate's with that school cannot take
+	-- the direct line of another spell of the player's.
 	local function onDecision(hit, line, how)
 		if line and not ns.LineKind.IsMelee(line.lineKind) then
 			hit.tookOtherLine = true
 		end
 		if line and line.lineKind == "direct" then
 			local used = castOf(hit, true)
-			local cast = used and table.remove(directCasts, used)
-			if cast and cast.pet and procHint and procHint.petSpell and castRank(hit) < 2 then
-				addDirectCast({ time = line.time, school = procHint.school, life = hit.life, hint = true, after = true },
-					procHint.window)
+			if used then
+				table.remove(directCasts, used)
 			end
 		end
 		options.onDecision(hit, line, how)
@@ -642,20 +606,19 @@ function Pairing.New(options)
 	-- In a group, another player's Hit can come first in the frame of the
 	-- player's or the pet's direct spell, too (a Drain Life tick before a
 	-- Hunter pet's Bite, in Mimiche28's Trace). So a direct line goes first to a
-	-- Hit with the school of a cast that can have made it, and then to one with
-	-- the school of a hint (see castOf). A Hit with a lower rank still takes
-	-- one when the frame's later Hits of a higher rank are fewer than its
-	-- direct lines left: both of a frame's Hits can be the player's (a Seal
-	-- Proc and a Judgement). The player's Hit is the first after its line
-	-- (see hitAfterLine), so a Hit after the line keeps it from a later Hit of
-	-- a higher rank.
+	-- Hit with the school of a cast that can have made it (see castOf). A Hit
+	-- that no cast fits still takes one when the frame's later Hits that a
+	-- cast fits are fewer than its direct lines left: both of a frame's Hits
+	-- can be the player's (a Seal Proc and a Judgement). The player's Hit is
+	-- the first after its line (see hitAfterLine), so a Hit after the line
+	-- keeps it from a later Hit that a cast fits.
 	local function leavesDirectLine(hit, line, lines, later, first)
-		if line.lineKind ~= "direct" or hit.entry > line.entry then
+		if line.lineKind ~= "direct" or hit.entry > line.entry or castFits(hit) then
 			return false
 		end
-		local rank, waiting = castRank(hit), 0
+		local waiting = 0
 		for i = first, #later do
-			if castRank(later[i]) > rank and suits(later[i], line) then
+			if castFits(later[i]) and suits(later[i], line) then
 				waiting = waiting + 1
 			end
 		end
@@ -914,14 +877,6 @@ function Pairing.New(options)
 		end
 		if record.kind == "cast" then
 			local secret = issecretvalue(record.spellID)
-			if record.stage == "SUCCEEDED" and record.unit == "player" then
-				-- A secret cast can be a Seal's, so it ends the known one.
-				if secret then
-					sealProcsUntil = nil
-				elseif ns.Seals[record.spellID] ~= nil then
-					sealProcsUntil = ns.Seals[record.spellID] and record.time + SEAL_DURATION or nil
-				end
-			end
 			local dot = record.stage == "SUCCEEDED" and not secret and ns.TickSpells[record.spellID]
 			if dot and not dot.area then
 				dotEnds[dot.school] = math.max(dotEnds[dot.school] or 0, record.time + dot.duration + DOT_SLACK)
@@ -954,11 +909,6 @@ function Pairing.New(options)
 		elseif record.kind == "line" then
 			frameTime = record.time
 			frameLines[#frameLines + 1] = record
-			local sealed = not (procHint and procHint.seal) or sealProcsUntil and record.time <= sealProcsUntil
-			if record.lineKind == "swing" and procHint and sealed and (record.pet and procHint.petSwing
-				or not record.pet and procHint.swing) then
-				addDirectCast({ time = record.time, school = procHint.school, hint = true }, procHint.window)
-			end
 		elseif record.kind == "hide" then
 			while hides[1] and record.time - hides[1] > HIDE_KEEP do
 				table.remove(hides, 1)
