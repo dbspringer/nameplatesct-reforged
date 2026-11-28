@@ -59,6 +59,73 @@ local function plateFor(unit)
 	end
 end
 
+-- The Recorder's placeholder for a secret.
+local SECRET = "<secret>"
+
+-- The fields below are for a Trace only, and each query runs in pcall: a
+-- call that fails gives "error", so a recording never stops the event from
+-- reaching Flow.
+
+local function searchPlate(unit)
+	local exists = UnitExists(unit)
+	if issecretvalue(exists) then
+		return SECRET
+	end
+	if not exists then
+		return "none"
+	end
+	local secret = false
+	for plate in pairs(plates) do
+		local same = UnitIsUnit(unit, plate)
+		if issecretvalue(same) then
+			secret = true
+		elseif same then
+			return plate
+		end
+	end
+	return secret and SECRET or "noPlate"
+end
+
+-- The Nameplate that shows unit, "none" when there is no such unit,
+-- "noPlate" when every Nameplate is publicly another unit, or a secret when
+-- a secret answer hides which. Unlike plateFor, it tells these apart, so a
+-- rule scored on a Trace knows when to keep a Hit.
+local function recordedPlate(unit)
+	local ok, plate = pcall(searchPlate, unit)
+	return ok and plate or "error"
+end
+
+-- The threat status of who on unit, 0 to 3, or "off" when who is not on its
+-- threat table.
+local function recordedThreat(who, unit)
+	local ok, status = pcall(UnitThreatSituation, who, unit)
+	if not ok then
+		return "error"
+	end
+	if issecretvalue(status) then
+		return SECRET
+	end
+	if status == nil then
+		return "off"
+	end
+	return status
+end
+
+-- The pet's threat status on unit, or "none" with no pet.
+local function recordedPetThreat(unit)
+	local ok, hasPet = pcall(UnitExists, "pet")
+	if not ok then
+		return "error"
+	end
+	if issecretvalue(hasPet) then
+		return SECRET
+	end
+	if not hasPet then
+		return "none"
+	end
+	return recordedThreat("pet", unit)
+end
+
 -- The player or the pet, when the unit is one of them. A report on target or
 -- a friendly nameplate can name either one, and the adapter must count it as
 -- a repeat of the player's or the pet's own report.
@@ -157,6 +224,17 @@ local function onEvent(_, event, ...)
 		end
 		if isPlateEvent or event == "UNIT_COMBAT" then
 			extra.guid = UnitGUID(unit)
+		end
+		-- Fields that no rule reads yet, for scoring target and threat rules on
+		-- Traces. A cast has its live target already.
+		if event == "COMBAT_LOG_MESSAGE" or event == "PLAYER_SWING" or CAST_EVENTS[event] then
+			if not CAST_EVENTS[event] then
+				extra.targetPlate = recordedPlate("target")
+			end
+			extra.petTargetPlate = recordedPlate("pettarget")
+		elseif event == "UNIT_COMBAT" and not entry.own and entry.canAttack ~= false then
+			extra.playerThreat = recordedThreat("player", unit)
+			extra.petThreat = recordedPetThreat(unit)
 		end
 		ns.Recorder.Record(now, event, extra, ...)
 	end
