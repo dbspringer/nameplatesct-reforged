@@ -825,6 +825,86 @@ describe("Pairing", function()
 			assert.are.equal(swing.entry, decided[offDelay.entry])
 		end)
 
+		-- Clean swings 2 s apart from start, one per delay, the pet's when pet
+		-- is true.
+		local function swingsAt(records, start, delays, pet)
+			for i, delay in ipairs(delays) do
+				local swing = line(start + 2 * (i - 1), "swing")
+				swing.pet = pet
+				records[#records + 1] = swing
+				records[#records + 1] = hit(start + 2 * (i - 1) + delay, "nameplate1", 1)
+			end
+			return records
+		end
+
+		-- Pushes the records into a new Pairing and returns it with the lines
+		-- decided so far, by Hit entry, so a spec can tick it on.
+		local function pairingOf(records)
+			local decided = {}
+			local pairing = Pairing.New({
+				onDecision = function(decidedHit, decidedLine)
+					decided[decidedHit.entry] = decidedLine and decidedLine.entry or false
+				end,
+			})
+			for _, record in ipairs(records) do
+				pairing.Push(record)
+			end
+			return pairing, decided
+		end
+
+		-- A dual-wield Warrior's samples spread from 0.37 to 1.44 s, with only a
+		-- pair near 0.4 s (warrior-offhand, issue #109), and Hits off them waited
+		-- up to 1.13 s for the line's window to end.
+		it("gives a melee line to a Hit in its window at once when the owner has no Swing Delay", function()
+			local records = swingsAt({}, 1, { 0.4, 1.0, 0.6, 1.3, 0.8 })
+			local swing, swingHit = line(20, "swing"), hit(20.5, "nameplate1", 1)
+			records[#records + 1], records[#records + 2] = swing, swingHit
+			local pairing, decided = pairingOf(records)
+			pairing.Tick(20.51)
+			assert.are.equal(swing.entry, decided[swingHit.entry])
+		end)
+
+		it("lets a Hit before the owner's only Swing Delay wait on the line only until that delay is over", function()
+			local records = swingsAt({}, 1, { 0.6, 1.0, 0.6, 1.3, 0.8 })
+			local swing, early = line(20, "swing"), hit(20.3, "nameplate2", 1)
+			records[#records + 1], records[#records + 2] = swing, early
+			local pairing, decided = pairingOf(records)
+			pairing.Tick(20.5)
+			local whileDue = decided[early.entry]
+			pairing.Tick(20.7)
+			assert.are.same({ nil, swing.entry }, { whileDue, decided[early.entry] })
+		end)
+
+		-- Codex on PR #111: an older swing miss of the owner teaches its sample
+		-- only when its window ends, and that sample can make a later Swing
+		-- Delay, so a group mate's Hit past the one learned so far still waits.
+		it("keeps a Hit off the Swing Delay waiting while an older swing of the owner can still teach one", function()
+			local records = swingsAt({}, 1, { 0.6, 0.6, 1.0, 1.3, 0.85 })
+			local miss, dodge = line(19.2, "swingMiss"), hit(20.05, "nameplate1", 1, "DODGE")
+			local swing, rival, real = line(20, "swing"), hit(20.65, "nameplate2", 1), hit(20.85, "nameplate1", 1)
+			for _, record in ipairs({ miss, swing, dodge, rival, real }) do
+				records[#records + 1] = record
+			end
+			local decided = pair(records)
+			assert.are.same({ false, swing.entry }, { decided[rival.entry], decided[real.entry] })
+		end)
+
+		-- Codex on PR #111: a player line whose owner has no Swing Delay must
+		-- not take the pet's Hit at the pet's delay, or the player's own Hit
+		-- loses its line too.
+		it("gives the pet's line its Hit at the pet's Swing Delay, though an older player line has none", function()
+			local records = swingsAt(swingsAt({}, 1, { 0.4, 1.0, 0.6, 1.3, 0.8 }), 11, { 0.7, 0.7, 0.7, 0.7 }, true)
+			local playerLine, petLine = line(30, "swing"), line(30.2, "swing")
+			petLine.pet = true
+			local petHit, playerHit = hit(30.9, "nameplate1", 1), hit(31.32, "nameplate1", 1)
+			for _, record in ipairs({ playerLine, petLine, petHit, playerHit }) do
+				records[#records + 1] = record
+			end
+			local pairing, decided = pairingOf(records)
+			pairing.Tick(math.huge)
+			assert.are.same({ petLine.entry, playerLine.entry }, { decided[petHit.entry], decided[playerHit.entry] })
+		end)
+
 		it("gives a melee line to no Hit off its settled Swing Delay when a Nameplate hid in the line's window", function()
 			-- The swing's target died before its Hit could come, so the Hit in
 			-- the window is another player's (warlock-rfk).

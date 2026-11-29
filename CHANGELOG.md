@@ -1,5 +1,9 @@
 # Changelog
 
+## 20
+
+- Your melee numbers now show as soon as the game sends them, mostly with two weapons or a fast attack speed like Flurry. Before, some came up to a second late.
+
 ## 19
 
 - More of your melee swings now show their number, mostly with two weapons or a slow connection. Before, some went missing.
