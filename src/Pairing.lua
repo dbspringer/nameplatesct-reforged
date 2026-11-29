@@ -546,7 +546,7 @@ function Pairing.New(options)
 	-- tell which is whose. The frame's Empty Report, empty, does not count.
 	-- The player's and the pet's windows differ in length, so each window
 	-- ends on its own time, not in the order the lines came.
-	local function learnSwingDelays(time, hits, lines, empty)
+	local function endSwings(time)
 		local at = 1
 		while openSwings[at] do
 			local swing = openSwings[at]
@@ -563,6 +563,10 @@ function Pairing.New(options)
 				at = at + 1
 			end
 		end
+	end
+
+	local function learnSwingDelays(time, hits, lines, empty)
+		endSwings(time)
 		for _, hit in ipairs(hits) do
 			if hit ~= empty and not OWN_UNITS[hit.unit] and hit.action ~= "HEAL"
 				and (hit.action ~= "WOUND" or isPhysical(hit)) then
@@ -644,8 +648,8 @@ function Pairing.New(options)
 			return meleeTo(line)
 		end
 		for _, swing in ipairs(openSwings) do
-			if swing.line.time < line.time and not swing.crowded
-				and (not swing.line.pet) == (not line.pet) then
+			if swing.line.time < line.time and not swing.crowded and swing.hits <= 1
+				and not (swing.hit and swing.hit.tookOtherLine) and (not swing.line.pet) == (not line.pet) then
 				return meleeTo(line)
 			end
 		end
