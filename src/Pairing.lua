@@ -62,13 +62,8 @@ end
 -- owner's delays to another player's Hit in its window. A Hit is at one of
 -- them when at least SWING_DELAY_PAIR of the SWING_DELAY_KEEP latest samples,
 -- and SWING_DELAY_SHARE of them, are within SWING_DELAY_NEAR of its delay.
--- Until SWING_DELAY_MIN samples are in, any Hit in the window is, and so is
--- any Hit of an owner with no Swing Delay: one whose samples are at no steady
--- time, so that no sample is at a delay by this test. A dual-wield Warrior's
--- samples spread from 0.37 to 1.44 s with no two within 0.02 s
--- (warrior-offhand, issue #109), and each Hit waited up to 1.13 s for the
--- older line's window to end; with this, none waits, and no other Trace
--- changes. These are first guesses, not tuned. Replayed on all Traces, they cut the wrong numbers
+-- Until SWING_DELAY_MIN samples are in, any Hit in the window is. These are
+-- first guesses, not tuned. Replayed on all Traces, they cut the wrong numbers
 -- in warlock-bfd-group from 123 to 52 and kept 494 of 496 right on the checked
 -- solo Traces, as before.
 local SWING_DELAY_KEEP = 20
@@ -532,24 +527,13 @@ function Pairing.New(options)
 		if #delays < SWING_DELAY_MIN then
 			return true
 		end
-		local function isDelay(at)
-			local near = 0
-			for _, delay in ipairs(delays) do
-				if math.abs(delay - at) <= SWING_DELAY_NEAR then
-					near = near + 1
-				end
-			end
-			return near >= SWING_DELAY_PAIR and near >= SWING_DELAY_SHARE * #delays
-		end
-		if isDelay(age) then
-			return true
-		end
+		local near = 0
 		for _, delay in ipairs(delays) do
-			if isDelay(delay) then
-				return false
+			if math.abs(delay - age) <= SWING_DELAY_NEAR then
+				near = near + 1
 			end
 		end
-		return true
+		return near >= SWING_DELAY_PAIR and near >= SWING_DELAY_SHARE * #delays
 	end
 
 	-- Learns from the melee lines whose window ended by this frame, counts the
@@ -607,17 +591,9 @@ function Pairing.New(options)
 	-- Unpaired Log Lines and Hits that wait for a late line, oldest first.
 	local waitingLines, heldHits = {}, {}
 
-	-- Whether the line's swing likely lost its Hit: a Nameplate hid in the
-	-- line's window, and the owner's latest SWING_DELAY_MIN samples lie within
-	-- SWING_DELAY_NEAR, so a Hit off them is not a new delay. The game sends no
-	-- Hit for a swing whose target dies before the Hit's time (warlock-rfk: 44
-	-- of 44 pet swings whose target died within 0.7 s), and the Hit in the
-	-- window is then another player's. Either sign alone is common in solo
-	-- play. Replayed on all Traces, the two together took 16 of 27 such wrong
-	-- numbers from warlock-rfk and 5 of 11 from warlock-bfd-group, and 2 right
-	-- ones from the 25 other Traces.
-	local function lostItsHit(line)
-		local delays = delaysOf(line)
+	-- Whether the owner's latest SWING_DELAY_MIN samples lie within
+	-- SWING_DELAY_NEAR, so a Hit off them is not a new delay.
+	local function isSettled(delays)
 		if #delays < SWING_DELAY_MIN then
 			return false
 		end
@@ -625,7 +601,19 @@ function Pairing.New(options)
 		for i = #delays - SWING_DELAY_MIN + 1, #delays do
 			least, most = math.min(least, delays[i]), math.max(most, delays[i])
 		end
-		if most - least > SWING_DELAY_NEAR then
+		return most - least <= SWING_DELAY_NEAR
+	end
+
+	-- Whether the line's swing likely lost its Hit: a Nameplate hid in the
+	-- line's window, and the owner's delays are settled. The game sends no
+	-- Hit for a swing whose target dies before the Hit's time (warlock-rfk: 44
+	-- of 44 pet swings whose target died within 0.7 s), and the Hit in the
+	-- window is then another player's. Either sign alone is common in solo
+	-- play. Replayed on all Traces, the two together took 16 of 27 such wrong
+	-- numbers from warlock-rfk and 5 of 11 from warlock-bfd-group, and 2 right
+	-- ones from the 25 other Traces.
+	local function lostItsHit(line)
+		if not isSettled(delaysOf(line)) then
 			return false
 		end
 		-- The hide window stays the pet's for every line, as it was tuned, so a
@@ -636,6 +624,36 @@ function Pairing.New(options)
 			end
 		end
 		return false
+	end
+
+	-- How long after the line a Hit can still be at one of its owner's Swing
+	-- Delays, so a Hit off them waits on the line no longer. The samples near
+	-- a Hit at one span at most twice SWING_DELAY_NEAR, so the latest such
+	-- span ends the wait; with none, the owner has no Swing Delay and the Hit
+	-- waits for nothing. With settled delays the Hit waits out the window, so
+	-- lostItsHit can still find a hide in it. A dual-wield Warrior's samples
+	-- spread from 0.37 to 1.44 s, with only a pair near 0.4 s
+	-- (warrior-offhand, issue #109), and Hits off them waited up to 1.13 s
+	-- for the window to end. Replayed on all Traces, this shows the same Hits
+	-- with the same icons, and none later.
+	local function latestDelay(line)
+		local delays = delaysOf(line)
+		if isSettled(delays) then
+			return meleeTo(line)
+		end
+		local latest = -math.huge
+		for _, high in ipairs(delays) do
+			local inSpan = 0
+			for _, delay in ipairs(delays) do
+				if delay <= high and high - delay <= 2 * SWING_DELAY_NEAR then
+					inSpan = inSpan + 1
+				end
+			end
+			if inSpan >= SWING_DELAY_PAIR and inSpan >= SWING_DELAY_SHARE * #delays then
+				latest = math.max(latest, high + SWING_DELAY_NEAR)
+			end
+		end
+		return latest
 	end
 
 	-- Takes a line for a Hit. The Hits that waited on it are not Your Hits.
@@ -655,7 +673,7 @@ function Pairing.New(options)
 	-- The oldest waiting melee line whose window the Hit is in, though not at
 	-- one of the line's Swing Delays, and that no other such Hit waits on. The
 	-- Hit waits on it: a Hit at a Swing Delay takes the line, and if none
-	-- comes, this Hit gets the line once the line is over. Without this, a
+	-- comes, this Hit gets the line once none can (see latestDelay). Without this, a
 	-- swing whose delay the addon has not learned yet, or that came off it,
 	-- would show nothing when no other player is near.
 	local function offDelayLine(hit)
@@ -818,7 +836,15 @@ function Pairing.New(options)
 		while waitingLines[index] do
 			local line = waitingLines[index]
 			if now - line.time <= (line.mayBeProc and PROC_TO or meleeTo(line)) then
-				index = index + 1
+				if line.offDelay and now - line.time > latestDelay(line) then
+					table.remove(waitingLines, index)
+					if line.early then
+						onDecision(line.early, nil)
+					end
+					onDecision(line.offDelay, line, "melee")
+				else
+					index = index + 1
+				end
 			else
 				table.remove(waitingLines, index)
 				-- A Hit in the line's window is likelier the line's than one that
@@ -869,6 +895,14 @@ function Pairing.New(options)
 						if not (line.mayBeProc and offDelay and offDelay.time < line.time) then
 							found = table.remove(waitingLines, i)
 						end
+						break
+					end
+				end
+			end
+			if offDelay and not found and hit.time - offDelay.time > latestDelay(offDelay) then
+				for i, line in ipairs(waitingLines) do
+					if line == offDelay then
+						found, how = table.remove(waitingLines, i), "melee"
 						break
 					end
 				end

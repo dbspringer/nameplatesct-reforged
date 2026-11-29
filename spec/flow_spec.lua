@@ -783,9 +783,10 @@ describe("Flow", function()
 	-- swing Hits came 1.1 to 1.47 s after their swing event, past the pet's
 	-- cap, and 40 of the 50 showed. The Labels are unsure, as the amounts are
 	-- secret, but the fight was solo on one mob at a time.
-	-- The player's swing Hits came up to 1.47 s after their lines, and at no
-	-- steady delay, so none waits for a Hit at a Swing Delay: before, 17 waited
-	-- over 0.2 s, up to 1.13 s. Flow ticks at each entry, as each frame does live.
+	-- The player's swing Hits came up to 1.47 s after their lines, mostly off
+	-- their one Swing Delay near 0.4 s, so each waits only while a Hit at it can
+	-- still come: before, 21 waited over 0.2 s, up to 1.24 s. Flow ticks at
+	-- 60 frames a second, as live.
 	it("shows a dual-wield player's late swing Hits, each as it comes", function()
 		local trace, labels = Trace.LoadLabelled("warrior-offhand")
 		local swings = {}
@@ -798,7 +799,8 @@ describe("Flow", function()
 		for _ in pairs(swings) do
 			total = total + 1
 		end
-		local now = 0
+		local frame = 1 / 60
+		local now = trace.entries[1][1]
 		local flow = Flow.New({
 			spellFacts = {},
 			class = trace.header.class,
@@ -811,12 +813,19 @@ describe("Flow", function()
 				end
 			end,
 		})
+		local function tickTo(time)
+			while now + frame < time do
+				now = now + frame
+				flow.Tick(now)
+			end
+			now = time
+			flow.Tick(now)
+		end
 		for _, entry in ipairs(trace.entries) do
-			flow.Tick(entry[1])
-			now = entry[1]
+			tickTo(entry[1])
 			flow.Push(entry)
 		end
-		flow.Tick(math.huge)
+		tickTo(now + 2)
 		assert.are.equal(50, total)
 		assert.is_true(shown >= 48, ("%d of %d swing Hits shown"):format(shown, total))
 		assert.are.same({}, late)
