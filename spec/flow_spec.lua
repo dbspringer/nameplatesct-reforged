@@ -783,7 +783,10 @@ describe("Flow", function()
 	-- swing Hits came 1.1 to 1.47 s after their swing event, past the pet's
 	-- cap, and 40 of the 50 showed. The Labels are unsure, as the amounts are
 	-- secret, but the fight was solo on one mob at a time.
-	it("shows a dual-wield player's late swing Hits", function()
+	-- The player's swing Hits came up to 1.47 s after their lines, and at no
+	-- steady delay, so none waits for a Hit at a Swing Delay: before, 17 waited
+	-- over 0.2 s, up to 1.13 s. Flow ticks at each entry, as each frame does live.
+	it("shows a dual-wield player's late swing Hits, each as it comes", function()
 		local trace, labels = Trace.LoadLabelled("warrior-offhand")
 		local swings = {}
 		for _, row in ipairs(labels) do
@@ -791,17 +794,32 @@ describe("Flow", function()
 				swings[row.hit] = true
 			end
 		end
-		local total, shown = 0, 0
+		local total, shown, late = 0, 0, {}
 		for _ in pairs(swings) do
 			total = total + 1
 		end
-		for _, result in ipairs(run(trace.entries, trace.header.class)) do
-			if swings[result.hit.entry] then
-				shown = shown + 1
-			end
+		local now = 0
+		local flow = Flow.New({
+			spellFacts = {},
+			class = trace.header.class,
+			show = function(hit)
+				if swings[hit.entry] then
+					shown = shown + 1
+					if now - hit.time > 0.2 then
+						late[#late + 1] = ("%d after %.2f s"):format(hit.entry, now - hit.time)
+					end
+				end
+			end,
+		})
+		for _, entry in ipairs(trace.entries) do
+			flow.Tick(entry[1])
+			now = entry[1]
+			flow.Push(entry)
 		end
+		flow.Tick(math.huge)
 		assert.are.equal(50, total)
 		assert.is_true(shown >= 48, ("%d of %d swing Hits shown"):format(shown, total))
+		assert.are.same({}, late)
 	end)
 
 	-- Hellfire is a channel whose ticks hit the mobs near you as direct hits of

@@ -59,7 +59,7 @@ A Hit that the player or their pet made, as proven by Pairing.
 _Avoid_: My hit, own damage, player damage
 
 **Swing Delay**:
-The time by which a melee Log Line comes before its Hit. It depends on the unit that attacks, and one unit can have more than one. Each stays nearly constant.
+The steady time by which a melee Log Line comes before its Hit. It depends on the unit that attacks, and one unit can have more than one. A unit whose Hits come at no steady time after their lines has none.
 _Avoid_: Melee lag, offset, cluster, learned window
 
 **Proc**:

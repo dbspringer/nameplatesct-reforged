@@ -62,8 +62,13 @@ end
 -- owner's delays to another player's Hit in its window. A Hit is at one of
 -- them when at least SWING_DELAY_PAIR of the SWING_DELAY_KEEP latest samples,
 -- and SWING_DELAY_SHARE of them, are within SWING_DELAY_NEAR of its delay.
--- Until SWING_DELAY_MIN samples are in, any Hit in the window is. These are
--- first guesses, not tuned. Replayed on all Traces, they cut the wrong numbers
+-- Until SWING_DELAY_MIN samples are in, any Hit in the window is, and so is
+-- any Hit of an owner with no Swing Delay: one whose samples are at no steady
+-- time, so that no sample is at a delay by this test. A dual-wield Warrior's
+-- samples spread from 0.37 to 1.44 s with no two within 0.02 s
+-- (warrior-offhand, issue #109), and each Hit waited up to 1.13 s for the
+-- older line's window to end; with this, none waits, and no other Trace
+-- changes. These are first guesses, not tuned. Replayed on all Traces, they cut the wrong numbers
 -- in warlock-bfd-group from 123 to 52 and kept 494 of 496 right on the checked
 -- solo Traces, as before.
 local SWING_DELAY_KEEP = 20
@@ -527,13 +532,24 @@ function Pairing.New(options)
 		if #delays < SWING_DELAY_MIN then
 			return true
 		end
-		local near = 0
+		local function isDelay(at)
+			local near = 0
+			for _, delay in ipairs(delays) do
+				if math.abs(delay - at) <= SWING_DELAY_NEAR then
+					near = near + 1
+				end
+			end
+			return near >= SWING_DELAY_PAIR and near >= SWING_DELAY_SHARE * #delays
+		end
+		if isDelay(age) then
+			return true
+		end
 		for _, delay in ipairs(delays) do
-			if math.abs(delay - age) <= SWING_DELAY_NEAR then
-				near = near + 1
+			if isDelay(delay) then
+				return false
 			end
 		end
-		return near >= SWING_DELAY_PAIR and near >= SWING_DELAY_SHARE * #delays
+		return true
 	end
 
 	-- Learns from the melee lines whose window ended by this frame, counts the

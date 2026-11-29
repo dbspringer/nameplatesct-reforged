@@ -825,6 +825,30 @@ describe("Pairing", function()
 			assert.are.equal(swing.entry, decided[offDelay.entry])
 		end)
 
+		-- A dual-wield Warrior's samples spread from 0.37 to 1.44 s with no two
+		-- within 0.02 s (warrior-offhand, issue #109), and each Hit waited up to
+		-- 1.13 s for the older line's window to end.
+		it("gives a melee line to a Hit in its window at once when the owner has no Swing Delay", function()
+			local records = {}
+			for i, delay in ipairs({ 0.4, 1.0, 0.6, 1.3, 0.8 }) do
+				records[#records + 1] = line(2 * i - 1, "swing")
+				records[#records + 1] = hit(2 * i - 1 + delay, "nameplate1", 1)
+			end
+			local swing, swingHit = line(20, "swing"), hit(20.5, "nameplate1", 1)
+			records[#records + 1], records[#records + 2] = swing, swingHit
+			local decided = {}
+			local pairing = Pairing.New({
+				onDecision = function(decidedHit, decidedLine)
+					decided[decidedHit.entry] = decidedLine and decidedLine.entry or false
+				end,
+			})
+			for _, record in ipairs(records) do
+				pairing.Push(record)
+			end
+			pairing.Tick(20.51)
+			assert.are.equal(swing.entry, decided[swingHit.entry])
+		end)
+
 		it("gives a melee line to no Hit off its settled Swing Delay when a Nameplate hid in the line's window", function()
 			-- The swing's target died before its Hit could come, so the Hit in
 			-- the window is another player's (warlock-rfk).
