@@ -631,7 +631,9 @@ function Pairing.New(options)
 	-- a Hit at one span at most twice SWING_DELAY_NEAR, so the latest such
 	-- span ends the wait; with none, the owner has no Swing Delay and the Hit
 	-- waits for nothing. With settled delays the Hit waits out the window, so
-	-- lostItsHit can still find a hide in it. A dual-wield Warrior's samples
+	-- lostItsHit can still find a hide in it. So does a Hit while an older
+	-- clean swing of the owner can still teach a sample, which can move the
+	-- end of the wait or settle the delays (Codex on PR #111). A dual-wield Warrior's samples
 	-- spread from 0.37 to 1.44 s, with only a pair near 0.4 s
 	-- (warrior-offhand, issue #109), and Hits off them waited up to 1.13 s
 	-- for the window to end. Replayed on all Traces, this shows the same Hits
@@ -640,6 +642,12 @@ function Pairing.New(options)
 		local delays = delaysOf(line)
 		if isSettled(delays) then
 			return meleeTo(line)
+		end
+		for _, swing in ipairs(openSwings) do
+			if swing.line.time < line.time and not swing.crowded
+				and (not swing.line.pet) == (not line.pet) then
+				return meleeTo(line)
+			end
 		end
 		local latest = -math.huge
 		for _, high in ipairs(delays) do

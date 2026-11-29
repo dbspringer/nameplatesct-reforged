@@ -875,6 +875,20 @@ describe("Pairing", function()
 			assert.are.same({ nil, swing.entry }, { whileDue, decided[early.entry] })
 		end)
 
+		-- Codex on PR #111: an older swing miss of the owner teaches its sample
+		-- only when its window ends, and that sample can make a later Swing
+		-- Delay, so a group mate's Hit past the one learned so far still waits.
+		it("keeps a Hit off the Swing Delay waiting while an older swing of the owner can still teach one", function()
+			local records = swingsAt({}, 1, { 0.6, 0.6, 1.0, 1.3, 0.85 })
+			local miss, dodge = line(19.2, "swingMiss"), hit(20.05, "nameplate1", 1, "DODGE")
+			local swing, rival, real = line(20, "swing"), hit(20.65, "nameplate2", 1), hit(20.85, "nameplate1", 1)
+			for _, record in ipairs({ miss, swing, dodge, rival, real }) do
+				records[#records + 1] = record
+			end
+			local decided = pair(records)
+			assert.are.same({ false, swing.entry }, { decided[rival.entry], decided[real.entry] })
+		end)
+
 		-- Codex on PR #111: a player line whose owner has no Swing Delay must
 		-- not take the pet's Hit at the pet's delay, or the player's own Hit
 		-- loses its line too.
