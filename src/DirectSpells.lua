@@ -102,9 +102,10 @@ local function judges(ids)
 	addSpell({ school = HOLY, window = JUDGEMENT_WINDOW, judgement = true }, ids)
 end
 
--- How long after its cast an instant Holy spell's cast can take a Hit (its
--- takes): a later Hit in its window could still be its, so it is unsure, and
--- Pairing keeps the usual window. Other Paladins' Holy Shock and Exorcism
+-- How long after its cast an instant Holy spell's cast can take a Hit during
+-- Consecration (its takes): a later Hit could be a Consecration tick, which
+-- has no cast, so it gets none. Outside Consecration, and in Pairing, the
+-- usual window stays. Other Paladins' Holy Shock and Exorcism
 -- damage came at the cast's own timestamp in the Combat Log Files (18 casts,
 -- up to 0.017 s), as Judgement's does, so they take Judgement's window. A
 -- Consecration tick has no cast, so the whole window let one take such a

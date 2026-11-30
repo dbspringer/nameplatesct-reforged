@@ -290,15 +290,26 @@ describe("Spell Identity", function()
 			return identity
 		end
 
-		it("gives Exorcism and Holy Shock only to a Hit up to 0.2 s after the cast, and Hammer of Wrath 0.5 s", function()
-			for spellID, window in pairs({ [EXORCISM] = 0.2, [HOLY_SHOCK] = 0.2, [HAMMER_OF_WRATH] = 0.5 }) do
-				local inside = Identity.New({})
+		it("during Consecration, gives Exorcism and Holy Shock only to a Hit up to 0.2 s after the cast, and Hammer of Wrath 0.5 s", function()
+			for spellID, takes in pairs({ [EXORCISM] = 0.2, [HOLY_SHOCK] = 0.2, [HAMMER_OF_WRATH] = 0.5 }) do
+				local inside = consecrated()
 				cast(inside, 5, spellID)
-				assert.are.equal(spellID, of(inside, 5 + window - 0.01, "direct", HOLY))
-				local outside = Identity.New({})
+				assert.are.equal(spellID, of(inside, 5 + takes - 0.01, "direct", HOLY))
+				local outside = consecrated()
 				cast(outside, 5, spellID)
-				assert.is_nil(of(outside, 5 + window + 0.05, "direct", HOLY))
+				assert.is_nil(of(outside, 5 + takes + 0.05, "direct", HOLY))
 			end
+		end)
+
+		-- Codex review: with no Consecration a late Hit still takes its cast,
+		-- which then blocks no later Hit.
+		it("gives Exorcism to its Hit 0.25 s late with no Consecration, and the Seal to a Proc after it", function()
+			local identity = Identity.New({})
+			cast(identity, 1, 20154)
+			cast(identity, 5, EXORCISM)
+			assert.are.equal(EXORCISM, of(identity, 5.25, "direct", HOLY))
+			identity.Line({ kind = "line", time = 5.9, lineKind = "swing" })
+			assert.are.equal(20154, of(identity, 5.95, "direct", HOLY))
 		end)
 
 		-- A Holy Shock on a friend heals, so its cast stays open with no Hit.

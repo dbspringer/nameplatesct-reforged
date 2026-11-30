@@ -765,14 +765,7 @@ function Identity.New(saved, class, startedAt)
 		if group == "shot" and fitting > 1 and oneSpell then
 			return oldestFitting, fitting, fittingCasts
 		end
-		-- A cast with a takes time takes only a Hit that soon after it; a later
-		-- one in its window stays unsure, as a Consecration tick can be it.
-		local found = fitting == 1 and lastFitting or nil
-		local direct = found and not found.secret and ns.DirectSpells[found.spellID]
-		if direct and direct.takes and hit.time - found.time > direct.takes then
-			found = nil
-		end
-		return found, fitting, fittingCasts
+		return fitting == 1 and lastFitting or nil, fitting, fittingCasts
 	end
 
 	-- The Possible Spells of a direct hit or a shot that these casts fit, or
@@ -927,9 +920,11 @@ function Identity.New(saved, class, startedAt)
 		-- Judgement fits only by being near its cast, and so does a Consecration
 		-- tick, so during Consecration the Hit gets none and the cast stays.
 		-- Other Holy spells keep their icon: their Hit comes at once, so it
-		-- takes the cast before a tick can (see takes in DirectSpells.lua).
+		-- takes the cast before a tick can. A later Hit could be a tick, so
+		-- it gets none, and the cast stays (see takes in DirectSpells.lua).
 		local direct = not found.secret and ns.DirectSpells[found.spellID]
-		if direct and direct.judgement and (school == nil or school == School.HOLY) and seals.Consecrated(hit) then
+		if direct and (direct.judgement or direct.takes and hit.time - found.time > direct.takes)
+			and (school == nil or school == School.HOLY) and seals.Consecrated(hit) then
 			return nil
 		end
 		found.used = true
