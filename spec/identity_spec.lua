@@ -308,6 +308,32 @@ describe("Spell Identity", function()
 			assert.is_nil(of(identity, 5.3, "direct", HOLY))
 		end)
 
+		-- Codex review: past its 0.2 s, the cast still makes a Hit unsure.
+		it("gives no Seal to a Holy Hit 0.25 s after Exorcism's cast, but to a later Seal Proc", function()
+			local identity = Identity.New({})
+			cast(identity, 1, 20154)
+			cast(identity, 5, EXORCISM)
+			identity.Line({ kind = "line", time = 5.22, lineKind = "swing" })
+			assert.is_nil(of(identity, 5.25, "direct", HOLY))
+			identity.Line({ kind = "line", time = 7, lineKind = "swing" })
+			assert.are.equal(20154, of(identity, 7.05, "direct", HOLY))
+		end)
+
+		-- Codex review: Pairing still keeps the direct line for a Holy Hit
+		-- 0.25 s after the cast, ahead of another player's Hit in its frame.
+		it("shows the player's Holy Hit 0.25 s after Exorcism's cast, not another player's Hit in its frame", function()
+			local schools = {}
+			local flow = ns.Flow.New({ spellFacts = {}, show = function(hit)
+				schools[#schools + 1] = hit.school
+			end })
+			for _, entry in ipairs({ castEntry(5, EXORCISM), hitEntry(5.25, "nameplate1", SHADOW),
+				hitEntry(5.25, "nameplate1", HOLY), lineEntry(5.25, "direct") }) do
+				flow.Push(entry)
+			end
+			flow.Tick(math.huge)
+			assert.are.same({ HOLY }, schools)
+		end)
+
 		it("gives Exorcism its icon during Consecration, but still none to Judgement", function()
 			local exorcism = consecrated()
 			cast(exorcism, 5, EXORCISM)
