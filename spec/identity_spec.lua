@@ -328,6 +328,58 @@ describe("Spell Identity", function()
 		end)
 	end)
 
+	describe("of a Trap Hit", function()
+		local IMMOLATION_TRAP, IMMOLATION_TRAP_3, EXPLOSIVE_TRAP_2 = 13795, 14303, 14316
+
+		it("gives Immolation Trap to a Hunter's Fire tick while the trap can still burn", function()
+			for time, want in pairs({ [20] = IMMOLATION_TRAP_3, [84.9] = IMMOLATION_TRAP_3, [85.5] = false }) do
+				local identity = Identity.New({}, "HUNTER")
+				cast(identity, 10, IMMOLATION_TRAP_3)
+				assert.are.equal(want or nil, of(identity, time, "tick", FIRE))
+			end
+		end)
+
+		it("gives Explosive Trap to a Hunter's Fire tick or direct Hit, but Immolation Trap only to a tick", function()
+			local explosive = Identity.New({}, "HUNTER")
+			cast(explosive, 10, EXPLOSIVE_TRAP_2)
+			assert.are.equal(EXPLOSIVE_TRAP_2, of(explosive, 30, "direct", FIRE))
+			assert.are.equal(EXPLOSIVE_TRAP_2, of(explosive, 89.9, "tick", FIRE))
+			local immolation = Identity.New({}, "HUNTER")
+			cast(immolation, 10, IMMOLATION_TRAP)
+			assert.is_nil(of(immolation, 30, "direct", FIRE))
+		end)
+
+		it("gives both traps as Possible Spells when both can still do damage", function()
+			local identity = Identity.New({}, "HUNTER")
+			cast(identity, 10, EXPLOSIVE_TRAP_2)
+			cast(identity, 40, IMMOLATION_TRAP)
+			local spellID, possible = of(identity, 50, "tick", FIRE)
+			assert.is_nil(spellID)
+			assert.are.same({ IMMOLATION_TRAP, EXPLOSIVE_TRAP_2 }, possible)
+			assert.are.equal(EXPLOSIVE_TRAP_2, of(identity, 50, "direct", FIRE))
+		end)
+
+		it("gives no trap to a Fire Hit that the pet's taken Lava Breath could have made", function()
+			local LAVA_BREATH = 444678
+			local identity = Identity.New({}, "HUNTER")
+			cast(identity, 10, EXPLOSIVE_TRAP_2)
+			cast(identity, 30, LAVA_BREATH, "pet")
+			assert.are.equal(LAVA_BREATH, of(identity, 30.5, "direct", FIRE))
+			assert.is_nil(of(identity, 30.5, "direct", FIRE))
+			assert.are.equal(EXPLOSIVE_TRAP_2, of(identity, 35, "direct", FIRE))
+		end)
+
+		it("gives no trap before its cast, to a secret school, or to another class", function()
+			local identity = Identity.New({}, "HUNTER")
+			cast(identity, 10, IMMOLATION_TRAP)
+			assert.is_nil(of(identity, 9, "tick", FIRE))
+			assert.is_nil(of(identity, 20, "tick", "<secret>"))
+			local mage = Identity.New({}, "MAGE")
+			cast(mage, 10, IMMOLATION_TRAP)
+			assert.is_nil(of(mage, 20, "tick", FIRE))
+		end)
+	end)
+
 	describe("of a Brand Proc", function()
 		local DEMONIC_BRAND, LASH_OF_PAIN, DEATH_COIL = 1293697, 7814, 6789
 
