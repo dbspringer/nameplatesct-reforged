@@ -280,6 +280,81 @@ describe("Spell Identity", function()
 		end)
 	end)
 
+	describe("of a Holy direct spell near Consecration", function()
+		local EXORCISM, HOLY_SHOCK, HAMMER_OF_WRATH = 879, 20473, 24275
+
+		local function consecrated()
+			local identity = Identity.New({})
+			cast(identity, 0, SHADOW_BOLT)
+			cast(identity, 3, CONSECRATION)
+			return identity
+		end
+
+		it("during Consecration, gives Exorcism and Holy Shock only to a Hit up to 0.2 s after the cast, and Hammer of Wrath 0.5 s", function()
+			for spellID, takes in pairs({ [EXORCISM] = 0.2, [HOLY_SHOCK] = 0.2, [HAMMER_OF_WRATH] = 0.5 }) do
+				local inside = consecrated()
+				cast(inside, 5, spellID)
+				assert.are.equal(spellID, of(inside, 5 + takes - 0.01, "direct", HOLY))
+				local outside = consecrated()
+				cast(outside, 5, spellID)
+				assert.is_nil(of(outside, 5 + takes + 0.05, "direct", HOLY))
+			end
+		end)
+
+		-- Codex review: with no Consecration a late Hit still takes its cast,
+		-- which then blocks no later Hit.
+		it("gives Exorcism to its Hit 0.25 s late with no Consecration, and the Seal to a Proc after it", function()
+			local identity = Identity.New({})
+			cast(identity, 1, 20154)
+			cast(identity, 5, EXORCISM)
+			assert.are.equal(EXORCISM, of(identity, 5.25, "direct", HOLY))
+			identity.Line({ kind = "line", time = 5.9, lineKind = "swing" })
+			assert.are.equal(20154, of(identity, 5.95, "direct", HOLY))
+		end)
+
+		-- A Holy Shock on a friend heals, so its cast stays open with no Hit.
+		it("gives no Holy Shock to a Consecration tick 0.3 s after a Holy Shock with no Hit", function()
+			local identity = consecrated()
+			cast(identity, 5, HOLY_SHOCK)
+			assert.is_nil(of(identity, 5.3, "direct", HOLY))
+		end)
+
+		-- Codex review: past its 0.2 s, the cast still makes a Hit unsure.
+		it("gives no Seal to a Holy Hit 0.25 s after Exorcism's cast, but to a later Seal Proc", function()
+			local identity = Identity.New({})
+			cast(identity, 1, 20154)
+			cast(identity, 5, EXORCISM)
+			identity.Line({ kind = "line", time = 5.22, lineKind = "swing" })
+			assert.is_nil(of(identity, 5.25, "direct", HOLY))
+			identity.Line({ kind = "line", time = 7, lineKind = "swing" })
+			assert.are.equal(20154, of(identity, 7.05, "direct", HOLY))
+		end)
+
+		-- Codex review: Pairing still keeps the direct line for a Holy Hit
+		-- 0.25 s after the cast, ahead of another player's Hit in its frame.
+		it("shows the player's Holy Hit 0.25 s after Exorcism's cast, not another player's Hit in its frame", function()
+			local schools = {}
+			local flow = ns.Flow.New({ spellFacts = {}, show = function(hit)
+				schools[#schools + 1] = hit.school
+			end })
+			for _, entry in ipairs({ castEntry(5, EXORCISM), hitEntry(5.25, "nameplate1", SHADOW),
+				hitEntry(5.25, "nameplate1", HOLY), lineEntry(5.25, "direct") }) do
+				flow.Push(entry)
+			end
+			flow.Tick(math.huge)
+			assert.are.same({ HOLY }, schools)
+		end)
+
+		it("gives Exorcism its icon during Consecration, but still none to Judgement", function()
+			local exorcism = consecrated()
+			cast(exorcism, 5, EXORCISM)
+			assert.are.equal(EXORCISM, of(exorcism, 5, "direct", HOLY))
+			local judgement = consecrated()
+			cast(judgement, 5, 20271)
+			assert.is_nil(of(judgement, 5, "direct", HOLY))
+		end)
+	end)
+
 	describe("of a Poison Proc", function()
 		local INSTANT_POISON, DEADLY_POISON, SINISTER_STRIKE = 8680, 2818, 1752
 
@@ -894,6 +969,16 @@ describe("Spell Identity", function()
 			assert.are.equal(EXECUTE, of(executed(), 5, "direct", PHYSICAL))
 			assert.are.equal(EXECUTE, of(executed(), 5.19, "direct", PHYSICAL))
 			assert.is_nil(of(executed(), 5.25, "direct", PHYSICAL))
+		end)
+
+		-- Codex review: a miss has no school, so after a secret cast, which can
+		-- be Consecration, it could be a tick's, and leaves the cast for its Hit.
+		it("keeps Execute's cast for its Hit after a miss, while a secret cast can be Consecration", function()
+			local identity = Identity.New({})
+			cast(identity, 3, "<secret>")
+			cast(identity, 5, EXECUTE)
+			assert.is_nil(of(identity, 5.05, "directMiss", PHYSICAL))
+			assert.are.equal(EXECUTE, of(identity, 5.1, "direct", PHYSICAL))
 		end)
 	end)
 

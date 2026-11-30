@@ -102,6 +102,20 @@ local function judges(ids)
 	addSpell({ school = HOLY, window = JUDGEMENT_WINDOW }, ids)
 end
 
+-- How long after its cast an instant Holy spell's cast can take a Hit during
+-- Consecration (its takes): a later Hit could be a Consecration tick, which
+-- has no cast, so it gets none. Outside Consecration, and in Pairing, the
+-- usual window stays. Other Paladins' Holy Shock and Exorcism
+-- damage came at the cast's own timestamp in the Combat Log Files (18 casts,
+-- up to 0.017 s), as Judgement's does, so they take Judgement's window. A
+-- Consecration tick has no cast, so the whole window let one take such a
+-- cast, mostly a Holy Shock that healed a friend and so had no Hit; the
+-- Paladin's AoE keeps Consecration down.
+local INSTANT_HOLY_TAKES = JUDGEMENT_WINDOW
+-- Hammer of Wrath travels: its damage came 0.05 to 0.36 s after the cast in
+-- the same files (5 casts).
+local HAMMER_OF_WRATH_TAKES = 0.5
+
 -- How long after its cast an Execute's Hit can come. Its damage is another
 -- spell (20647, from a script), so only this nearness ties it to the cast.
 -- Other players' 2 casts in the Combat Log Files had the Hit at the cast's
@@ -226,12 +240,14 @@ do
 
 	-- Paladin
 	-- The ranks, then the IDs that Exorcist puts in their place.
-	hits(HOLY, { 879, 5614, 5615, 10312, 10313, 10314, 415068, 415069, 415070, 415071, 415072, 415073 }) -- Exorcism
+	addSpell({ school = HOLY, takes = INSTANT_HOLY_TAKES },
+		{ 879, 5614, 5615, 10312, 10313, 10314, 415068, 415069, 415070, 415071, 415072, 415073 }) -- Exorcism
+	-- No data on its Hits, so it keeps the usual window.
 	hits(HOLY, { 2812, 10318 }, many()) -- Holy Wrath
-	hits(HOLY, { 24239, 24274, 24275 }) -- Hammer of Wrath
+	addSpell({ school = HOLY, takes = HAMMER_OF_WRATH_TAKES }, { 24239, 24274, 24275 }) -- Hammer of Wrath
 	-- Weapon damage plus Holy damage; which school the Hit reports is untested.
 	hits(HOLY, { 678, 679, 680, 1866, 2495, 5569, 10332, 10333 }) -- Holy Strike, Forever only
-	hits(HOLY, { 1311606, 20473, 20929, 20930 }) -- Holy Shock; Forever's first rank, then the Classic ranks
+	addSpell({ school = HOLY, takes = INSTANT_HOLY_TAKES }, { 1311606, 20473, 20929, 20930 }) -- Holy Shock; Forever's first rank, then the Classic ranks
 	hits(HOLY, { 407632 }) -- Hammer of the Righteous
 	judges({ 20271 }) -- Judgement
 

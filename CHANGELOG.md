@@ -2,6 +2,7 @@
 
 ## 21
 
+- With Consecration down, its ticks now rarely take the icon of your Exorcism, Holy Shock, or Hammer of Wrath. Before, a tick could take it, and the spell's own number then showed no icon.
 - Your Immolation Trap and Explosive Trap hits now show the trap's icon. With both traps out, their hits show no icon, or both as possible icons, and a Fire proc from an item can show a trap icon.
 
 ## 20
