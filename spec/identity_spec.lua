@@ -395,6 +395,16 @@ describe("Spell Identity", function()
 			assert.are.equal(DEADLY_POISON, of(Identity.New({}, "ROGUE"), 5, "tick", NATURE))
 		end)
 
+		-- Codex review of the castless table: an area spell's tick comes
+		-- first, as Instant Poison is decided after the area spells.
+		it("gives a Nature area spell's tick before Instant Poison", function()
+			local HURRICANE = 16914
+			local identity = Identity.New({}, "ROGUE")
+			cast(identity, 1, HURRICANE)
+			swing(identity, 2.04)
+			assert.are.equal(HURRICANE, of(identity, 2.08, "direct", NATURE))
+		end)
+
 		it("gives no poison to another class", function()
 			local identity = Identity.New({}, "WARLOCK")
 			swing(identity, 5)

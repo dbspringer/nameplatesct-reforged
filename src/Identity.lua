@@ -603,8 +603,9 @@ function Identity.New(saved, class, startedAt)
 	local brands = class == "WARLOCK" and newBrandTracker() or nil
 	local deepWounds = class == "WARRIOR" and newDeepWoundsTracker() or nil
 	local traps = class == "HUNTER" and newTrapTracker() or nil
-	-- The castless sources, one row for each (see castlessRows).
-	local castless
+	-- The castless sources, one row for each, and their claim on a Hit (see
+	-- castlessRows and castlessClaim).
+	local castless, castlessClaim
 
 	-- The school of the spell's hits, from a table or from the Spell Facts
 	-- that count, or nil while it is not known.
@@ -877,7 +878,15 @@ function Identity.New(saved, class, startedAt)
 			local spellIDs = spellIDsOf(fittingCasts, areaCasts[1].spellID)
 			return nil, spellIDs and possibleOf(spellIDs)
 		end
-		local found, _, fittingCasts = castOf(hit, group, school, miss)
+		local found, fitting, fittingCasts = castOf(hit, group, school, miss)
+		if group == "direct" and not miss then
+			local decided, spellID, possible = castlessClaim("areas", hit, nil, plate, school, function()
+				return fitting > 0
+			end)
+			if decided then
+				return spellID, possible
+			end
+		end
 		if not found then
 			-- A castless source could have made the Hit, so the casts that fit
 			-- are not all its possible spells.
@@ -1443,7 +1452,9 @@ function Identity.New(saved, class, startedAt)
 	end
 
 	-- The castless sources (CONTEXT.md: Castless Hit), one row for each:
-	-- the Line Kind group it claims on, the schools it can have (secret: also
+	-- at, the point where it claims (tick: a tick that no spell got; casts: a
+	-- direct Hit, before the casts decide; areas: a direct Hit that no area
+	-- spell's tick took, after it), the schools it can have (secret: also
 	-- a Hit whose school is secret), claim(hit, line, plate), which gives
 	-- its spell, or nil and its Possible Spells, and against, what a cast
 	-- that fits does to the claim:
@@ -1469,22 +1480,22 @@ function Identity.New(saved, class, startedAt)
 		-- A Rogue has no Nature spell, so a Nature Hit with no cast is a
 		-- poison's (see newPoisonTracker).
 		if poisons then
-			rows[#rows + 1] = { name = "Instant Poison", group = "direct", schools = { [School.NATURE] = true },
+			rows[#rows + 1] = { name = "Instant Poison", at = "areas", schools = { [School.NATURE] = true },
 				against = "yield", claim = poisons.ProcSpell }
 			-- Its stacks tick as one, so crowding does not matter.
-			rows[#rows + 1] = { name = "Deadly Poison", group = "tick", schools = { [School.NATURE] = true },
+			rows[#rows + 1] = { name = "Deadly Poison", at = "tick", schools = { [School.NATURE] = true },
 				against = "yield", claim = function()
 					return DEADLY_POISON
 				end }
 		end
 		if traps then
-			rows[#rows + 1] = { name = "Trap Hit", group = "tick", schools = { [School.FIRE] = true },
+			rows[#rows + 1] = { name = "Trap Hit", at = "tick", schools = { [School.FIRE] = true },
 				against = "yield", claim = function(hit)
 					return traps.Of(hit, false)
 				end }
 			-- The pet's Lava Breath hits two mobs, so a cast that a Hit on
 			-- another unit took can still be this Hit's.
-			rows[#rows + 1] = { name = "Trap Hit", group = "direct", schools = { [School.FIRE] = true },
+			rows[#rows + 1] = { name = "Trap Hit", at = "casts", schools = { [School.FIRE] = true },
 				against = "takenCast", claim = function(hit)
 					return traps.Of(hit, true)
 				end }
@@ -1492,12 +1503,12 @@ function Identity.New(saved, class, startedAt)
 		if deepWounds then
 			-- Every Physical tick that no spell gets moves the rhythm, even one
 			-- that a Tick Rhythm fits, as at a tie.
-			rows[#rows + 1] = { name = "Deep Wounds", group = "tick", schools = { [School.PHYSICAL] = true },
+			rows[#rows + 1] = { name = "Deep Wounds", at = "tick", schools = { [School.PHYSICAL] = true },
 				against = "custom", decide = function(hit, _, plate)
 					return true, deepWounds.ProcSpell(hit, plate, false, startedAt, physicalDotRuns(hit))
 				end }
 			-- A taken cast that could be the Hit's leaves the rhythm alone.
-			rows[#rows + 1] = { name = "Deep Wounds", group = "direct", schools = { [School.PHYSICAL] = true },
+			rows[#rows + 1] = { name = "Deep Wounds", at = "casts", schools = { [School.PHYSICAL] = true },
 				against = "custom", decide = function(hit, _, plate, school, fitting)
 					if #fitting() > 0 then
 						return false
@@ -1509,7 +1520,7 @@ function Identity.New(saved, class, startedAt)
 				end }
 		end
 		if brands then
-			rows[#rows + 1] = { name = "Brand Proc", group = "direct",
+			rows[#rows + 1] = { name = "Brand Proc", at = "casts",
 				schools = { [School.SHADOW] = true, [School.FIRE] = true }, secret = true,
 				against = "custom", decide = function(hit, line, plate, school, fitting)
 					local brand = brands.ProcSpell(line, plate, school)
@@ -1545,7 +1556,7 @@ function Identity.New(saved, class, startedAt)
 		-- A Seal or a Consecration from before Identity started, as before a
 		-- /reload, is in no list, so a Holy Hit gets no stack until a Seal
 		-- from then has run out.
-		rows[#rows + 1] = { name = "Seal Proc", group = "direct", schools = { [School.HOLY] = true },
+		rows[#rows + 1] = { name = "Seal Proc", at = "areas", schools = { [School.HOLY] = true },
 			against = "none", claim = function(hit)
 				return seals.ProcSpell(hit, School.HOLY)
 			end, could = {
@@ -1590,9 +1601,10 @@ function Identity.New(saved, class, startedAt)
 	-- spell and Possible Spells. castsFit() says whether a cast fits it (for
 	-- a tick, a Tick Rhythm), and fitting() gives the casts that fit a
 	-- direct Hit and whether one is the pet's.
-	local function castlessClaim(group, hit, line, plate, school, castsFit, fitting)
+	function castlessClaim(at, hit, line, plate, school, castsFit, fitting)
+		local group = at == "tick" and "tick" or "direct"
 		for _, row in ipairs(castless) do
-			if row.group == group and (row.schools and row.schools[school] or row.secret and school == nil) then
+			if row.at == at and (row.schools[school] or row.secret and school == nil) then
 				if row.against == "custom" then
 					local decided, spellID, possible = row.decide(hit, line, plate, school, fitting)
 					if decided then
@@ -1646,7 +1658,7 @@ function Identity.New(saved, class, startedAt)
 				end
 				return fittingCasts, petFits
 			end
-			local decided, spellID, possible = castlessClaim("direct", hit, line, plate, school, function()
+			local decided, spellID, possible = castlessClaim("casts", hit, line, plate, school, function()
 				return #(fitting()) > 0
 			end, fitting)
 			if decided then
