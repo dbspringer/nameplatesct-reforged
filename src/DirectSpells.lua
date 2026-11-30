@@ -151,7 +151,7 @@ ns.FlamestrikeSpells = { [2120] = true, [2121] = true, [8422] = true, [8423] = t
 -- whether that damage can come as a direct Hit. Immolation Trap's debuff ticks
 -- every 3 s for 15 s (as other Hunters' ticks did in the Combat Log Files).
 -- Explosive Trap hits all mobs near it at once, then its ground ticks every
--- 2 s for 20 s; on Forever such a ground's ticks can come as direct hits, as
+-- 2 s for 20 s. A Forever source gives both durations. On Forever such a ground's ticks can come as direct hits, as
 -- Rain of Fire's do (untested for this trap). 1213271 and 22910 set the same
 -- trap as Immolation Trap's rank 5, but are in no skill line.
 local traps = {}

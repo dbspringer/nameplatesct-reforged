@@ -88,8 +88,8 @@ local DEMONIC_BRAND, IMP_BRAND = 1293697, 1293698
 -- How soon after the pet's landed swing line a Brand Proc's line comes (see
 -- Pairing).
 local BRAND_PROC_WINDOW = ns.Pairing.BRAND_PROC_WINDOW
--- How long a set trap waits for a mob: its cast's duration in Forever's spell
--- data (index 3, 60 s in Classic; untested on Forever).
+-- How long a set trap waits for a mob: 60 s for every trap, by a Forever
+-- source, as its cast's duration index in the spell data gives.
 local TRAP_LIFE = 60
 
 -- How long a cast can explain a Hit: a direct hit until DIRECT_WINDOW, a shot
