@@ -919,8 +919,10 @@ function Identity.New(saved, class, startedAt)
 		end
 		-- Judgement fits only by being near its cast, and so does a Consecration
 		-- tick, so during Consecration the Hit gets none and the cast stays.
+		-- Other Holy spells keep their icon: their Hit comes at once, so it
+		-- takes the cast before a tick can.
 		local direct = not found.secret and ns.DirectSpells[found.spellID]
-		if direct and direct.window and (school == nil or school == School.HOLY) and seals.Consecrated(hit) then
+		if direct and direct.judgement and (school == nil or school == School.HOLY) and seals.Consecrated(hit) then
 			return nil
 		end
 		found.used = true

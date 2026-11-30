@@ -99,8 +99,19 @@ end
 local JUDGEMENT_WINDOW = 0.2
 
 local function judges(ids)
-	addSpell({ school = HOLY, window = JUDGEMENT_WINDOW }, ids)
+	addSpell({ school = HOLY, window = JUDGEMENT_WINDOW, judgement = true }, ids)
 end
+
+-- How long after its cast an instant Holy spell's Hit can come. Other
+-- Paladins' Holy Shock and Exorcism damage came at the cast's own timestamp
+-- in the Combat Log Files (18 casts, up to 0.017 s), as Judgement's does, so
+-- they get its window. A Consecration tick has no cast, so a long window let
+-- one take such a cast, mostly a Holy Shock that healed a friend and so had
+-- no Hit; the Paladin's AoE keeps Consecration down.
+local INSTANT_HOLY_WINDOW = JUDGEMENT_WINDOW
+-- Hammer of Wrath travels: its damage came 0.05 to 0.36 s after the cast in
+-- the same files (5 casts).
+local HAMMER_OF_WRATH_WINDOW = 0.5
 
 -- How long after its cast an Execute's Hit can come. Its damage is another
 -- spell (20647, from a script), so only this nearness ties it to the cast.
@@ -226,12 +237,14 @@ do
 
 	-- Paladin
 	-- The ranks, then the IDs that Exorcist puts in their place.
-	hits(HOLY, { 879, 5614, 5615, 10312, 10313, 10314, 415068, 415069, 415070, 415071, 415072, 415073 }) -- Exorcism
+	addSpell({ school = HOLY, window = INSTANT_HOLY_WINDOW },
+		{ 879, 5614, 5615, 10312, 10313, 10314, 415068, 415069, 415070, 415071, 415072, 415073 }) -- Exorcism
+	-- No data on its Hits, so it keeps the usual window.
 	hits(HOLY, { 2812, 10318 }, many()) -- Holy Wrath
-	hits(HOLY, { 24239, 24274, 24275 }) -- Hammer of Wrath
+	addSpell({ school = HOLY, window = HAMMER_OF_WRATH_WINDOW }, { 24239, 24274, 24275 }) -- Hammer of Wrath
 	-- Weapon damage plus Holy damage; which school the Hit reports is untested.
 	hits(HOLY, { 678, 679, 680, 1866, 2495, 5569, 10332, 10333 }) -- Holy Strike, Forever only
-	hits(HOLY, { 1311606, 20473, 20929, 20930 }) -- Holy Shock; Forever's first rank, then the Classic ranks
+	addSpell({ school = HOLY, window = INSTANT_HOLY_WINDOW }, { 1311606, 20473, 20929, 20930 }) -- Holy Shock; Forever's first rank, then the Classic ranks
 	hits(HOLY, { 407632 }) -- Hammer of the Righteous
 	judges({ 20271 }) -- Judgement
 
