@@ -99,7 +99,7 @@ end
 local JUDGEMENT_WINDOW = 0.2
 
 local function judges(ids)
-	addSpell({ school = HOLY, window = JUDGEMENT_WINDOW, judgement = true }, ids)
+	addSpell({ school = HOLY, window = JUDGEMENT_WINDOW }, ids)
 end
 
 -- How long after its cast an instant Holy spell's cast can take a Hit during

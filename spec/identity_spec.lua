@@ -970,6 +970,16 @@ describe("Spell Identity", function()
 			assert.are.equal(EXECUTE, of(executed(), 5.19, "direct", PHYSICAL))
 			assert.is_nil(of(executed(), 5.25, "direct", PHYSICAL))
 		end)
+
+		-- Codex review: a miss has no school, so after a secret cast, which can
+		-- be Consecration, it could be a tick's, and leaves the cast for its Hit.
+		it("keeps Execute's cast for its Hit after a miss, while a secret cast can be Consecration", function()
+			local identity = Identity.New({})
+			cast(identity, 3, "<secret>")
+			cast(identity, 5, EXECUTE)
+			assert.is_nil(of(identity, 5.05, "directMiss", PHYSICAL))
+			assert.are.equal(EXECUTE, of(identity, 5.1, "direct", PHYSICAL))
+		end)
 	end)
 
 	it("gives Execute its Physical Hit after a secret cast, which can be Consecration but not Physical", function()
