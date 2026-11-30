@@ -144,6 +144,28 @@ ns.ConsecrationSpells = { [20116] = true, [20922] = true, [20923] = true, [20924
 -- of their own, which the tick table leaves out (see Identity).
 ns.FlamestrikeSpells = { [2120] = true, [2121] = true, [8422] = true, [8423] = true, [10215] = true, [10216] = true }
 
+-- A Hunter's traps, by the spell ID of the cast that sets one, from Forever's
+-- spell data (build 1.60.1.71139). A mob sets the trap off later, and its
+-- damage is another spell with no cast (see Identity's newTrapTracker): each
+-- has the trap's first rank, how long its damage runs once set off, and
+-- whether that damage can come as a direct Hit. Immolation Trap's debuff ticks
+-- every 3 s for 15 s (as other Hunters' ticks did in the Combat Log Files).
+-- Explosive Trap hits all mobs near it at once, then its ground ticks every
+-- 2 s for 20 s; on Forever such a ground's ticks can come as direct hits, as
+-- Rain of Fire's do (untested for this trap). 1213271 and 22910 set the same
+-- trap as Immolation Trap's rank 5, but are in no skill line.
+local traps = {}
+ns.Traps = traps
+
+local function trapsWith(damage, direct, ids)
+	for _, id in ipairs(ids) do
+		traps[id] = { firstRank = ids[1], damage = damage, direct = direct }
+	end
+end
+
+trapsWith(15, false, { 13795, 14302, 14303, 14304, 14305, 1213271, 22910 }) -- Immolation Trap
+trapsWith(20, true, { 13813, 14316, 14317 }) -- Explosive Trap
+
 -- A Next-Swing Ability: its frame has an Empty Report before the real Hit (see
 -- Pairing.New). Seen on Heroic Strike in the Warrior Trace and on other
 -- players' Heroic Strikes in the open-world Traces. Unverified on Maul, Raptor

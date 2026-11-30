@@ -24,7 +24,9 @@ ns.Identity = Identity
 -- swing, a poison by its school and a landed melee hit, a Brand Proc by its
 -- school and the pet's landed swing line (see newSealTracker,
 -- newPoisonTracker and newBrandTracker). A Warrior's Deep Wounds has no cast
--- either, and goes by its rhythm (see newDeepWoundsTracker).
+-- either, and goes by its rhythm (see newDeepWoundsTracker). A Hunter's Trap
+-- Hit comes long after the trap's cast, and goes by its school and the traps
+-- that can still do damage (see newTrapTracker).
 -- When it is not sure, it gives none. A Hit that gets none can still get its
 -- Possible Spells, when one of two or three known spells surely made it (see
 -- ofTick and possibleOfCasts).
@@ -86,6 +88,9 @@ local DEMONIC_BRAND, IMP_BRAND = 1293697, 1293698
 -- How soon after the pet's landed swing line a Brand Proc's line comes (see
 -- Pairing).
 local BRAND_PROC_WINDOW = ns.Pairing.BRAND_PROC_WINDOW
+-- How long a set trap waits for a mob: its cast's duration in Forever's spell
+-- data (index 3, 60 s in Classic; untested on Forever).
+local TRAP_LIFE = 60
 
 -- How long a cast can explain a Hit: a direct hit until DIRECT_WINDOW, a shot
 -- until SHOT_FLIGHT, a first tick until one interval after it lands, an area
@@ -175,7 +180,7 @@ end
 local MAX_POSSIBLE = 3
 
 local function firstRankOf(spellID)
-	local spell = ns.TickSpells[spellID] or ns.DirectSpells[spellID]
+	local spell = ns.TickSpells[spellID] or ns.DirectSpells[spellID] or ns.Traps[spellID]
 	return spell and spell.firstRank or spellID
 end
 
@@ -437,6 +442,56 @@ local DEEP_WOUNDS, DEEP_WOUNDS_INTERVAL = 12834, 3
 local SWEEPING_STRIKES, SWEEPING_STRIKES_DURATION = 12292, 10
 
 -- Follows a Warrior's Physical Hits with no cast, which are all that tie a
+-- Follows the traps that the player set, which are all that tie a Trap Hit to
+-- the player: a mob sets the trap off at a time that nothing tells, and its
+-- damage has no cast. A Hunter has no Fire spell but its traps, so a Fire Hit
+-- that no cast fits is a trap's while one can still do damage, or a rare item
+-- proc's, which then shows a trap's icon (ADR 0004).
+local function newTrapTracker()
+	-- The player's recent trap casts, oldest first.
+	local set = {}
+
+	local tracker = {}
+
+	-- A cast whose spell ID is secret sets no trap: a Trap Hit then gets none.
+	function tracker.Cast(record, secret)
+		local trap = not secret and ns.Traps[record.spellID]
+		if not trap then
+			return
+		end
+		while set[1] and record.time - set[1].time > TRAP_LIFE + ns.Traps[set[1].spellID].damage + DECIDE_LATE do
+			table.remove(set, 1)
+		end
+		set[#set + 1] = { time = record.time, entry = record.entry, spellID = record.spellID }
+	end
+
+	-- The trap of this Fire Hit, or nil and both traps as its Possible
+	-- Spells when both can still do damage. direct says it came on a direct
+	-- line, which only Explosive Trap's damage can.
+	function tracker.Of(hit, direct)
+		local byTrap, spellIDs = {}, {}
+		for _, cast in ipairs(set) do
+			local trap = ns.Traps[cast.spellID]
+			if cameBefore(cast, hit) and hit.time - cast.time <= TRAP_LIFE + trap.damage + TICK_TOLERANCE
+				and (trap.direct or not direct) then
+				if not byTrap[trap.firstRank] then
+					spellIDs[#spellIDs + 1] = trap.firstRank
+				end
+				byTrap[trap.firstRank] = cast.spellID
+			end
+		end
+		for i, first in ipairs(spellIDs) do
+			spellIDs[i] = byTrap[first]
+		end
+		if #spellIDs == 1 then
+			return spellIDs[1]
+		end
+		return nil, possibleOf(spellIDs)
+	end
+
+	return tracker
+end
+
 -- Deep Wounds tick to the player. Deep Wounds has no cast and its first tick
 -- no anchor, since the crit that sets it off can be secret, so the first
 -- such Hit on a unit starts a rhythm and gets none, and one an interval after
@@ -515,7 +570,8 @@ end
 -- school; nil means 1. SchoolOf(spellID) gives the school of a spell's hits, from a
 -- table or from the Spell Facts that count, or nil. class is the player's
 -- class token from UnitClass, which turns on the Poison Procs for a Rogue,
--- the Brand Procs for a Warlock, and Deep Wounds for a Warrior. startedAt is
+-- the Brand Procs for a Warlock, Deep Wounds for a Warrior, and the Trap Hits
+-- for a Hunter. startedAt is
 -- when the addon started, or nil for the first record's time, as in a
 -- Trace's replay.
 function Identity.New(saved, class, startedAt)
@@ -552,6 +608,7 @@ function Identity.New(saved, class, startedAt)
 	local poisons = class == "ROGUE" and newPoisonTracker() or nil
 	local brands = class == "WARLOCK" and newBrandTracker() or nil
 	local deepWounds = class == "WARRIOR" and newDeepWoundsTracker() or nil
+	local traps = class == "HUNTER" and newTrapTracker() or nil
 
 	-- The school of the spell's hits, from a table or from the Spell Facts
 	-- that count, or nil while it is not known.
@@ -840,6 +897,12 @@ function Identity.New(saved, class, startedAt)
 			and poisons.ProcSpell(hit)
 		if poison then
 			return poison
+		end
+		if traps and group == "direct" and school == School.FIRE and fitting == 0 then
+			local trap, possible = traps.Of(hit, true)
+			if trap or possible then
+				return trap, possible
+			end
 		end
 		local seal = group == "direct" and seals.ProcSpell(hit, school)
 		if seal then
@@ -1220,6 +1283,10 @@ function Identity.New(saved, class, startedAt)
 		if fits == 0 and poisons and school == School.NATURE then
 			return DEADLY_POISON
 		end
+		-- A Hunter's Fire tick that no rhythm fits is a trap's.
+		if fits == 0 and traps and school == School.FIRE then
+			return traps.Of(hit, false)
+		end
 		-- Two ticks of one school at one time on one unit cannot be told
 		-- apart, such as Fireball's and an Ignite that its crit started.
 		if fits == 1 and not together and not secretRival then
@@ -1310,6 +1377,9 @@ function Identity.New(saved, class, startedAt)
 			seals.Cast(record, secret)
 			if deepWounds then
 				deepWounds.Cast(record, secret)
+			end
+			if traps then
+				traps.Cast(record, secret)
 			end
 		end
 		local cast = { time = record.time, entry = record.entry, spellID = not secret and record.spellID or nil,

@@ -114,6 +114,10 @@ _Avoid_: Poison damage, poison tick
 Your Hit made by the pet's Demonic Brand when the pet's melee swing or spell Hit lands, with no cast of its own. A Succubus's is Shadow; an Imp's is Fire, another spell, and follows only its Firebolt.
 _Avoid_: Brand damage, Brand hit
 
+**Trap Hit**:
+Your Hit from a Hunter's trap: Immolation Trap's ticks, or Explosive Trap's blast and its ground's ticks. The player sets the trap with a cast, and a mob sets it off later, so the Hit comes long after the cast. It is not a Proc, as it has a cast.
+_Avoid_: Trap damage, trap tick, trap proc
+
 **Spell Facts**:
 What the addon has learned about a spell whose school is not fixed, such as a wand's Shoot, from Your Hits: the school of its shots. A fact counts only once enough Hits agree on it. Other spells are known from the start, so they need none. Text for players calls them learned spells.
 _Avoid_: Spell data, spell profile

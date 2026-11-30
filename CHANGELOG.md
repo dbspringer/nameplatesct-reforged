@@ -1,5 +1,9 @@
 # Changelog
 
+## 21
+
+- Your Immolation Trap and Explosive Trap hits now show the trap's icon. With both traps out, their hits show no icon, or both as possible icons, and a Fire proc from an item can show a trap icon.
+
 ## 20
 
 - Your melee numbers now show as soon as the game sends them, mostly with two weapons or a fast attack speed like Flurry. Before, some came up to a second late.
