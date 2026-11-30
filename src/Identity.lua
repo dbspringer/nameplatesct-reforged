@@ -26,7 +26,9 @@ ns.Identity = Identity
 -- newPoisonTracker and newBrandTracker). A Warrior's Deep Wounds has no cast
 -- either, and goes by its rhythm (see newDeepWoundsTracker). A Hunter's Trap
 -- Hit comes long after the trap's cast, and goes by its school and the traps
--- that can still do damage (see newTrapTracker).
+-- that can still do damage (see newTrapTracker). Each of these Castless Hits'
+-- sources, with Consecration's and Flamestrike's grounds, is one row of
+-- castlessRows, which says how a cast that fits changes its claim.
 -- When it is not sure, it gives none. A Hit that gets none can still get its
 -- Possible Spells, when one of two or three known spells surely made it (see
 -- ofTick and possibleOfCasts).
@@ -330,15 +332,6 @@ local function newSealTracker()
 		return swingLines.Before(hit.time) and seal.spellID or nil
 	end
 
-	-- Whether a Holy Hit with no cast could have made this direct Hit: a
-	-- Consecration tick, or a Seal Proc, whose miss reports no school.
-	function tracker.CastlessCould(hit, school)
-		if school ~= nil and school ~= School.HOLY then
-			return false
-		end
-		return tracker.Consecrated(hit) or tracker.ProcSpell(hit, School.HOLY) ~= nil
-	end
-
 	return tracker
 end
 
@@ -610,6 +603,8 @@ function Identity.New(saved, class, startedAt)
 	local brands = class == "WARLOCK" and newBrandTracker() or nil
 	local deepWounds = class == "WARRIOR" and newDeepWoundsTracker() or nil
 	local traps = class == "HUNTER" and newTrapTracker() or nil
+	-- The castless sources, one row for each (see castlessRows).
+	local castless
 
 	-- The school of the spell's hits, from a table or from the Spell Facts
 	-- that count, or nil while it is not known.
@@ -671,22 +666,13 @@ function Identity.New(saved, class, startedAt)
 		return direct and direct.learns
 	end
 
-	-- Whether a ground with no cast could have made this Hit: Consecration's
-	-- Holy ticks or an older Flamestrike's Fire ones, or either from before
-	-- Identity started, as before a /reload, which is in no list.
-	local function groundCould(cast, hit, school)
-		local since = hit.time - startedAt
-		if (school == nil or school == School.HOLY) and (since <= CONSECRATION_DURATION or seals.Consecrated(hit)) then
-			return true
-		end
-		if school == nil or school == School.FIRE then
-			if since <= FLAMESTRIKE_GROUND then
+	-- Whether a castless source could have made this Hit, at one of the
+	-- points where one blocks a cast (see the could hooks in castlessRows).
+	local function castlessCould(point, hit, school, cast)
+		for _, row in ipairs(castless) do
+			local could = row.could and row.could[point]
+			if could and could(hit, school, cast) then
 				return true
-			end
-			for _, ground in ipairs(grounds) do
-				if ground ~= cast and hit.time - ground.time <= FLAMESTRIKE_GROUND then
-					return true
-				end
 			end
 		end
 		return false
@@ -714,7 +700,7 @@ function Identity.New(saved, class, startedAt)
 	end
 
 	local function isOpen(cast, hit, school, miss)
-		return not cast.used or not miss and hasRoom(cast, hit) and not groundCould(cast, hit, school)
+		return not cast.used or not miss and hasRoom(cast, hit) and not castlessCould("reuse", hit, school, cast)
 	end
 
 	-- The one cast that fits a direct hit or a shot by time and whose school
@@ -891,28 +877,11 @@ function Identity.New(saved, class, startedAt)
 			local spellIDs = spellIDsOf(fittingCasts, areaCasts[1].spellID)
 			return nil, spellIDs and possibleOf(spellIDs)
 		end
-		local found, fitting, fittingCasts = castOf(hit, group, school, miss)
-		-- A cast that fits could have made the Hit too, so it goes on as any
-		-- direct Hit, and uses that cast up.
-		local poison = poisons and group == "direct" and school == School.NATURE and fitting == 0
-			and poisons.ProcSpell(hit)
-		if poison then
-			return poison
-		end
-		local seal = group == "direct" and seals.ProcSpell(hit, school)
-		if seal then
-			-- A cast that fits could have made the Hit too, so it gets none, and
-			-- that cast stays for its own Hit.
-			return fitting == 0 and seal or nil
-		end
+		local found, _, fittingCasts = castOf(hit, group, school, miss)
 		if not found then
-			-- A Consecration tick or a Seal Proc has no cast, so when one could
-			-- have made the Hit, the casts that fit are not all its possible
-			-- spells. A Seal or a Consecration from before Identity started, as
-			-- before a /reload, is in no list, so a Holy Hit gets none until a
-			-- Seal from then has run out.
-			if seals.CastlessCould(hit, school)
-				or (school == nil or school == School.HOLY) and hit.time - startedAt <= SEAL_DURATION then
+			-- A castless source could have made the Hit, so the casts that fit
+			-- are not all its possible spells.
+			if castlessCould("stack", hit, school) then
 				return nil
 			end
 			return nil, possibleOfCasts(fittingCasts)
@@ -924,7 +893,7 @@ function Identity.New(saved, class, startedAt)
 		-- it gets none, and the cast stays (see takes in DirectSpells.lua).
 		local direct = not found.secret and ns.DirectSpells[found.spellID]
 		if direct and (direct.window or direct.takes and hit.time - found.time > direct.takes)
-			and (school == nil or school == School.HOLY) and seals.Consecrated(hit) then
+			and castlessCould("near", hit, school) then
 			return nil
 		end
 		found.used = true
@@ -1277,19 +1246,10 @@ function Identity.New(saved, class, startedAt)
 				plateRhythms[spellID] = list
 			end
 		end
-		-- A Rogue's Nature tick that no rhythm fits is Deadly Poison's, which
-		-- has no cast. Its stacks tick as one, so crowding does not matter.
-		if fits == 0 and poisons and school == School.NATURE then
-			return DEADLY_POISON
-		end
-		-- A Hunter's Fire tick that no rhythm fits is a trap's.
-		if fits == 0 and traps and school == School.FIRE then
-			return traps.Of(hit, false)
-		end
 		-- Two ticks of one school at one time on one unit cannot be told
 		-- apart, such as Fireball's and an Ignite that its crit started.
 		if fits == 1 and not together and not secretRival then
-			return found
+			return found, nil, fits
 		end
 		-- A tick that no spell surely made alone has the spells that fit it as
 		-- its Possible Spells, but only when it can be no other spell's: its
@@ -1299,13 +1259,13 @@ function Identity.New(saved, class, startedAt)
 		-- started (as before a /reload), or on a unit that hid.
 		if not school or rivalOnly or fits < (together or 1) or secretDotRuns(hit)
 			or hit.time - startedAt <= LONGEST_DOT + TICK_TOLERANCE or hiddenDotRuns(hit, school, moved, plate) then
-			return nil
+			return nil, nil, fits
 		end
 		local spellIDs = {}
 		for spellID in pairs(moved) do
 			spellIDs[#spellIDs + 1] = spellID
 		end
-		return nil, possibleOf(spellIDs)
+		return nil, possibleOf(spellIDs), fits
 	end
 
 	local identity = {}
@@ -1482,6 +1442,177 @@ function Identity.New(saved, class, startedAt)
 		return spellID, possible
 	end
 
+	-- The castless sources (CONTEXT.md: Castless Hit), one row for each:
+	-- the Line Kind group it claims on, the schools it can have (secret: also
+	-- a Hit whose school is secret), claim(hit, line, plate), which gives
+	-- its spell, or nil and its Possible Spells, and against, what a cast
+	-- that fits does to the claim:
+	--   yield: the claim stands only when no cast fits; else the usual rules
+	--     decide. On a tick, a Tick Rhythm that fits counts as a cast.
+	--   none: when a cast fits, the Hit gets none, and the cast stays.
+	--   takenCast: as yield, and the Hit gets none while a cast that another
+	--     Hit took could be its own.
+	--   custom: decide(hit, line, plate, school, fitting) gives whether the
+	--     row decided, then the spell and Possible Spells.
+	-- could holds the checks by which a source blocks a cast, by point:
+	-- stack, when no cast is found (no Possible Spells); reuse, for a used
+	-- multi-hit cast with room (isOpen); near, for a cast that fits only
+	-- by being near (Judgement, or a takes time). Each is
+	-- could(hit, school, cast). The claim rows' class and school pairs do not
+	-- overlap, so their order does not matter. Pairing has its own hints for
+	-- the Brand and Seal Procs (PROC_HINTS).
+	local function holyOrSecret(school)
+		return school == nil or school == School.HOLY
+	end
+	local function castlessRows()
+		local rows = {}
+		-- A Rogue has no Nature spell, so a Nature Hit with no cast is a
+		-- poison's (see newPoisonTracker).
+		if poisons then
+			rows[#rows + 1] = { name = "Instant Poison", group = "direct", schools = { [School.NATURE] = true },
+				against = "yield", claim = poisons.ProcSpell }
+			-- Its stacks tick as one, so crowding does not matter.
+			rows[#rows + 1] = { name = "Deadly Poison", group = "tick", schools = { [School.NATURE] = true },
+				against = "yield", claim = function()
+					return DEADLY_POISON
+				end }
+		end
+		if traps then
+			rows[#rows + 1] = { name = "Trap Hit", group = "tick", schools = { [School.FIRE] = true },
+				against = "yield", claim = function(hit)
+					return traps.Of(hit, false)
+				end }
+			-- The pet's Lava Breath hits two mobs, so a cast that a Hit on
+			-- another unit took can still be this Hit's.
+			rows[#rows + 1] = { name = "Trap Hit", group = "direct", schools = { [School.FIRE] = true },
+				against = "takenCast", claim = function(hit)
+					return traps.Of(hit, true)
+				end }
+		end
+		if deepWounds then
+			-- Every Physical tick that no spell gets moves the rhythm, even one
+			-- that a Tick Rhythm fits, as at a tie.
+			rows[#rows + 1] = { name = "Deep Wounds", group = "tick", schools = { [School.PHYSICAL] = true },
+				against = "custom", decide = function(hit, _, plate)
+					return true, deepWounds.ProcSpell(hit, plate, false, startedAt, physicalDotRuns(hit))
+				end }
+			-- A taken cast that could be the Hit's leaves the rhythm alone.
+			rows[#rows + 1] = { name = "Deep Wounds", group = "direct", schools = { [School.PHYSICAL] = true },
+				against = "custom", decide = function(hit, _, plate, school, fitting)
+					if #fitting() > 0 then
+						return false
+					end
+					if takenCastCould(hit, "direct", school, plate) then
+						return true, nil
+					end
+					return true, deepWounds.ProcSpell(hit, plate, true, startedAt)
+				end }
+		end
+		if brands then
+			rows[#rows + 1] = { name = "Brand Proc", group = "direct",
+				schools = { [School.SHADOW] = true, [School.FIRE] = true }, secret = true,
+				against = "custom", decide = function(hit, line, plate, school, fitting)
+					local brand = brands.ProcSpell(line, plate, school)
+					if not brand then
+						return false
+					end
+					local fittingCasts, petFits = fitting()
+					-- A line names no unit, so the pet's swing can have been on
+					-- another mob, and a cast of the player's that fits could
+					-- have made the Hit. No Warlock Trace has a Shadow Hit of
+					-- the player's in the window, so for a Shadow Hit the Brand
+					-- Proc wins (ADR 0004). Fire Hits do come in it, so a Hit of
+					-- secret school gets Possible Spells, and so does a Fire
+					-- Hit, which a cast of the player's that fits could have
+					-- made as well (none did in warlock-maraudon, so it costs no
+					-- icon there). The casts stay for their own Hits.
+					if #fittingCasts == 0 or school == School.SHADOW and not petFits then
+						return true, brand
+					elseif not petFits then
+						local spellIDs = spellIDsOf(fittingCasts, brand)
+						return true, nil, spellIDs and possibleOf(spellIDs)
+					end
+					-- The pet's cast or the Brand Proc made it, so a stack of the
+					-- casts alone could miss its spell.
+					local spellID, possible = petNoted(hit, line, "direct", school, false, plate)
+					if possible then
+						possible[#possible + 1] = brand
+						possible = possibleOf(possible)
+					end
+					return true, spellID, possible
+				end }
+		end
+		-- A Seal or a Consecration from before Identity started, as before a
+		-- /reload, is in no list, so a Holy Hit gets no stack until a Seal
+		-- from then has run out.
+		rows[#rows + 1] = { name = "Seal Proc", group = "direct", schools = { [School.HOLY] = true },
+			against = "none", claim = function(hit)
+				return seals.ProcSpell(hit, School.HOLY)
+			end, could = {
+				stack = function(hit, school)
+					return holyOrSecret(school)
+						and (seals.ProcSpell(hit, School.HOLY) ~= nil or hit.time - startedAt <= SEAL_DURATION)
+				end,
+			} }
+		-- Consecration's ticks are direct Holy Hits with no cast of their own.
+		local function consecrated(hit, school)
+			return holyOrSecret(school) and seals.Consecrated(hit)
+		end
+		rows[#rows + 1] = { name = "Consecration", could = {
+			stack = consecrated,
+			reuse = function(hit, school)
+				return consecrated(hit, school) or holyOrSecret(school) and hit.time - startedAt <= CONSECRATION_DURATION
+			end,
+			near = consecrated,
+		} }
+		-- An older Flamestrike's ground burns with direct Fire Hits.
+		rows[#rows + 1] = { name = "Flamestrike ground", could = {
+			reuse = function(hit, school, cast)
+				if school ~= nil and school ~= School.FIRE then
+					return false
+				end
+				if hit.time - startedAt <= FLAMESTRIKE_GROUND then
+					return true
+				end
+				for _, ground in ipairs(grounds) do
+					if ground ~= cast and hit.time - ground.time <= FLAMESTRIKE_GROUND then
+						return true
+					end
+				end
+				return false
+			end,
+		} }
+		return rows
+	end
+	castless = castlessRows()
+
+	-- The castless sources' claim on this Hit: whether one decided, then its
+	-- spell and Possible Spells. castsFit() says whether a cast fits it (for
+	-- a tick, a Tick Rhythm), and fitting() gives the casts that fit a
+	-- direct Hit and whether one is the pet's.
+	local function castlessClaim(group, hit, line, plate, school, castsFit, fitting)
+		for _, row in ipairs(castless) do
+			if row.group == group and (row.schools and row.schools[school] or row.secret and school == nil) then
+				if row.against == "custom" then
+					local decided, spellID, possible = row.decide(hit, line, plate, school, fitting)
+					if decided then
+						return true, spellID, possible
+					end
+				elseif row.against == "none" or not castsFit() then
+					local spellID, possible = row.claim(hit, line, plate)
+					if spellID or possible then
+						if row.against == "none" and castsFit()
+							or row.against == "takenCast" and takenCastCould(hit, group, school, plate) then
+							return true, nil
+						end
+						return true, spellID, possible
+					end
+				end
+			end
+		end
+		return false
+	end
+
 	-- A shot is a ranged attack's Hit, and only a ranged attack can make one, so
 	-- a known spell's cast is in one group only. A miss reports school 1 whatever
 	-- the spell, so it teaches nothing and uses the school of its spell's hits.
@@ -1492,11 +1623,14 @@ function Identity.New(saved, class, startedAt)
 		local school = not miss and not issecretvalue(hit.school) and hit.school or nil
 		local group = ns.LineKind.Group(line.lineKind)
 		if group == "tick" then
-			local spellID, possible = ofTick(hit, school, together, sure, plate)
-			if spellID or possible or not deepWounds or school ~= School.PHYSICAL then
+			local spellID, possible, fits = ofTick(hit, school, together, sure, plate)
+			if spellID or possible then
 				return spellID, possible
 			end
-			return deepWounds.ProcSpell(hit, plate, false, startedAt, physicalDotRuns(hit))
+			local _, castlessID, castlessPossible = castlessClaim("tick", hit, line, plate, school, function()
+				return fits ~= 0
+			end)
+			return castlessID, castlessPossible
 		end
 		if poisons and group == "direct" and school == School.PHYSICAL then
 			poisons.Strike(hit)
@@ -1504,54 +1638,18 @@ function Identity.New(saved, class, startedAt)
 		if not group then
 			return nil
 		end
-		-- A cast that a Hit on another unit already took can still be this
-		-- Hit's, so it gets none: the pet's Lava Breath hits two mobs.
-		if traps and group == "direct" and not miss and school == School.FIRE
-			and #(castsFitting(hit, group, school)) == 0 then
-			local trap, possible = traps.Of(hit, true)
-			if trap or possible then
-				if takenCastCould(hit, group, school, plate) then
-					return nil
-				end
-				return trap, possible
-			end
-		end
-		if deepWounds and group == "direct" and not miss and school == School.PHYSICAL
-			and #(castsFitting(hit, group, school)) == 0 then
-			if takenCastCould(hit, group, school, plate) then
-				return nil
-			end
-			return deepWounds.ProcSpell(hit, plate, true, startedAt)
-		end
-		if brands and group == "direct" and not miss
-			and (school == nil or school == School.SHADOW or school == School.FIRE) then
-			local brand = brands.ProcSpell(line, plate, school)
+		if group == "direct" and not miss then
 			local fittingCasts, petFits
-			if brand then
-				fittingCasts, petFits = castsFitting(hit, group, school)
-			end
-			-- A line names no unit, so the pet's swing can have been on
-			-- another mob, and a cast of the player's that fits could have
-			-- made the Hit. No Warlock Trace has a Shadow Hit of the player's
-			-- in the window, so for a Shadow Hit the Brand Proc wins (ADR
-			-- 0004). Fire Hits do come in it, so a Hit of secret school gets
-			-- Possible Spells, and so does a Fire Hit, which a cast of the
-			-- player's that fits could have made as well (none did in
-			-- warlock-maraudon, so it costs no icon there). The casts stay for
-			-- their own Hits.
-			if brand and (#fittingCasts == 0 or school == School.SHADOW and not petFits) then
-				return brand
-			elseif brand and not petFits then
-				local spellIDs = spellIDsOf(fittingCasts, brand)
-				return nil, spellIDs and possibleOf(spellIDs)
-			elseif brand then
-				-- The pet's cast or the Brand Proc made it, so a stack of the
-				-- casts alone could miss its spell.
-				local spellID, possible = petNoted(hit, line, group, school, miss, plate)
-				if possible then
-					possible[#possible + 1] = brand
-					possible = possibleOf(possible)
+			local function fitting()
+				if not fittingCasts then
+					fittingCasts, petFits = castsFitting(hit, group, school)
 				end
+				return fittingCasts, petFits
+			end
+			local decided, spellID, possible = castlessClaim("direct", hit, line, plate, school, function()
+				return #(fitting()) > 0
+			end, fitting)
+			if decided then
 				return spellID, possible
 			end
 		end

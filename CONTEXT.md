@@ -118,6 +118,10 @@ _Avoid_: Brand damage, Brand hit
 Your Hit from a Hunter's trap: Immolation Trap's ticks, or Explosive Trap's blast and its ground's ticks. The player sets the trap with a cast, and a mob sets it off later, so the Hit comes long after the cast. It is not a Proc, as it has a cast.
 _Avoid_: Trap damage, trap tick, trap proc
 
+**Castless Hit**:
+Your Hit that no cast fits at its time: a Proc, a Trap Hit, or the tick of a ground such as Consecration or Flamestrike. Spell Identity ties it to the player by something other than a cast that fits: a landed swing or pet line, a trap or ground that can still do damage, or its own rhythm.
+_Avoid_: Castless source, cast-free hit, untied hit
+
 **Spell Facts**:
 What the addon has learned about a spell whose school is not fixed, such as a wand's Shoot, from Your Hits: the school of its shots. A fact counts only once enough Hits agree on it. Other spells are known from the start, so they need none. Text for players calls them learned spells.
 _Avoid_: Spell data, spell profile
