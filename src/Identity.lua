@@ -444,9 +444,10 @@ local SWEEPING_STRIKES, SWEEPING_STRIKES_DURATION = 12292, 10
 -- Follows a Warrior's Physical Hits with no cast, which are all that tie a
 -- Follows the traps that the player set, which are all that tie a Trap Hit to
 -- the player: a mob sets the trap off at a time that nothing tells, and its
--- damage has no cast. A Hunter has no Fire spell but its traps, so a Fire Hit
--- that no cast fits is a trap's while one can still do damage, or a rare item
--- proc's, which then shows a trap's icon (ADR 0004).
+-- damage has no cast. A Hunter has no Fire spell but its traps, and a pet's
+-- Fire spell has a cast, so a Fire Hit that no cast fits is a trap's while one
+-- can still do damage, or a rare item proc's, which then shows a trap's icon
+-- (ADR 0004).
 local function newTrapTracker()
 	-- The player's recent trap casts, oldest first.
 	local set = {}
@@ -897,12 +898,6 @@ function Identity.New(saved, class, startedAt)
 			and poisons.ProcSpell(hit)
 		if poison then
 			return poison
-		end
-		if traps and group == "direct" and school == School.FIRE and fitting == 0 then
-			local trap, possible = traps.Of(hit, true)
-			if trap or possible then
-				return trap, possible
-			end
 		end
 		local seal = group == "direct" and seals.ProcSpell(hit, school)
 		if seal then
@@ -1506,7 +1501,17 @@ function Identity.New(saved, class, startedAt)
 			return nil
 		end
 		-- A cast that a Hit on another unit already took can still be this
-		-- Hit's, so it gets none.
+		-- Hit's, so it gets none: the pet's Lava Breath hits two mobs.
+		if traps and group == "direct" and not miss and school == School.FIRE
+			and #(castsFitting(hit, group, school)) == 0 then
+			local trap, possible = traps.Of(hit, true)
+			if trap or possible then
+				if takenCastCould(hit, group, school, plate) then
+					return nil
+				end
+				return trap, possible
+			end
+		end
 		if deepWounds and group == "direct" and not miss and school == School.PHYSICAL
 			and #(castsFitting(hit, group, school)) == 0 then
 			if takenCastCould(hit, group, school, plate) then

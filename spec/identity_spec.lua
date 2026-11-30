@@ -359,6 +359,16 @@ describe("Spell Identity", function()
 			assert.are.equal(EXPLOSIVE_TRAP_2, of(identity, 50, "direct", FIRE))
 		end)
 
+		it("gives no trap to a Fire Hit that the pet's taken Lava Breath could have made", function()
+			local LAVA_BREATH = 444678
+			local identity = Identity.New({}, "HUNTER")
+			cast(identity, 10, EXPLOSIVE_TRAP_2)
+			cast(identity, 30, LAVA_BREATH, "pet")
+			assert.are.equal(LAVA_BREATH, of(identity, 30.5, "direct", FIRE))
+			assert.is_nil(of(identity, 30.5, "direct", FIRE))
+			assert.are.equal(EXPLOSIVE_TRAP_2, of(identity, 35, "direct", FIRE))
+		end)
+
 		it("gives no trap before its cast, to a secret school, or to another class", function()
 			local identity = Identity.New({}, "HUNTER")
 			cast(identity, 10, IMMOLATION_TRAP)
