@@ -1523,9 +1523,13 @@ function Identity.New(saved, class, startedAt)
 		return school == nil or school == School.HOLY
 	end
 	-- Whether a multi-hit cast that a Hit already took has room for this one
-	-- too, so the Hit can be its: isOpen keeps the cast from it while
-	-- Consecration could be ticking, so the tick claim must not take it either.
+	-- too, so the Hit can be its, while isOpen keeps the cast from it as a
+	-- castless ground could have made it: then no castless claim may take the
+	-- Hit either, or a list without the cast's spell.
 	local function reusedCould(hit, school)
+		if not castlessCould("reuse", hit, school) then
+			return false
+		end
 		for _, cast in ipairs(casts) do
 			local age = hit.time - cast.time
 			local known = not cast.secret and schoolOf(cast.spellID)
@@ -1620,6 +1624,9 @@ function Identity.New(saved, class, startedAt)
 		-- On Consecration's grid, a Proc just after a swing can be a tick too.
 		rows[#rows + 1] = { name = "Seal Proc", at = "areas", schools = { [School.HOLY] = true },
 			against = "none", claim = function(hit)
+				if reusedCould(hit, School.HOLY) then
+					return nil
+				end
 				local seal = seals.ProcSpell(hit, School.HOLY)
 				local ground = seal and seals.GroundSpell(hit)
 				if ground then
@@ -1639,7 +1646,9 @@ function Identity.New(saved, class, startedAt)
 		end
 		rows[#rows + 1] = { name = "Consecration", at = "areas", schools = { [School.HOLY] = true },
 			against = "yield", claim = function(hit)
-				if reusedCould(hit, School.HOLY) then
+				-- A secret cast could be the Seal of a Proc, or another
+				-- Consecration.
+				if reusedCould(hit, School.HOLY) or seals.SecretConsecrated(hit) then
 					return nil
 				end
 				return seals.GroundSpell(hit)

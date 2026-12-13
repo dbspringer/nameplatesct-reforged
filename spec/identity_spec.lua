@@ -323,6 +323,27 @@ describe("Spell Identity", function()
 			assert.are.same({}, { identity.Of({ time = 52, unit = "nameplate1", school = HOLY }, { lineKind = "direct" }) })
 		end)
 
+		-- Codex review: a secret cast can be a Seal whose Proc this is, or
+		-- another Consecration.
+		it("gives none on the grid after a secret cast, as it could be the Seal of a Proc", function()
+			local identity = consecrated()
+			cast(identity, 51.6, "<secret>")
+			swing(identity, 53.98)
+			assert.are.same({}, { identity.Of({ time = 54, unit = "nameplate1", school = HOLY }, { lineKind = "direct" }) })
+		end)
+
+		-- Codex review: Holy Wrath can still hit a second unit, so a list
+		-- without it can miss the spell.
+		it("gives no list to a Proc on the grid on a second unit that a used Holy Wrath can still hit", function()
+			local HOLY_WRATH = 2812
+			local identity = consecrated()
+			cast(identity, 50.5, RIGHTEOUSNESS)
+			cast(identity, 52, HOLY_WRATH)
+			assert.are.equal(HOLY_WRATH, of(identity, 52, "direct", HOLY))
+			swing(identity, 51.99)
+			assert.are.same({}, { identity.Of({ time = 52.03, unit = "nameplate2", school = HOLY }, { lineKind = "direct" }) })
+		end)
+
 		it("gives the Active Seal to a Proc off the grid", function()
 			local identity = consecrated()
 			cast(identity, 50.5, RIGHTEOUSNESS)
