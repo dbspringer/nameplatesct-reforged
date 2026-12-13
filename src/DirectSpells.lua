@@ -102,12 +102,13 @@ local function judges(ids)
 	addSpell({ school = HOLY, window = JUDGEMENT_WINDOW }, ids)
 end
 
--- How long after its cast an instant Holy spell's cast can take a Hit during
--- Consecration (its takes): a later Hit could be a Consecration tick, which
--- has no cast, so it gets none. Outside Consecration, and in Pairing, the
--- usual window stays. Other Paladins' Holy Shock and Exorcism
--- damage came at the cast's own timestamp in the Combat Log Files (18 casts,
--- up to 0.017 s), as Judgement's does, so they take Judgement's window. A
+-- How long after its cast an instant Holy spell's cast can take a Hit on
+-- Consecration's grid (its takes): a later Hit there could be a Consecration
+-- tick, which has no cast, so it gets no single spell (see Identity). Off the
+-- grid, outside Consecration, and in Pairing, the usual window stays. Other
+-- Paladins' Holy Shock and Exorcism damage came at the cast's own timestamp
+-- in the Combat Log Files (18 casts, up to 0.017 s), as Judgement's does, so
+-- they take Judgement's window. A
 -- Consecration tick has no cast, so the whole window let one take such a
 -- cast, mostly a Holy Shock that healed a friend and so had no Hit; the
 -- Paladin's AoE keeps Consecration down.
@@ -150,7 +151,7 @@ sealsWith(false, { 20162, 20305, 20306, 20307, 20308, 21082 }) -- the Crusader
 sealsWith(false, { 407798 }) -- Martyrdom
 
 -- Consecration's casts. Its ticks are direct Holy Hits with no cast of their
--- own, so during it they cannot be told from a Seal Proc (see Identity).
+-- own, on a grid of whole seconds after the cast (see Identity's GroundSpell).
 ns.ConsecrationSpells = { [20116] = true, [20922] = true, [20923] = true, [20924] = true, [26573] = true }
 
 -- Flamestrike's casts. Its ground burns after its first Hit, with direct Fire
@@ -249,7 +250,10 @@ do
 	hits(HOLY, { 678, 679, 680, 1866, 2495, 5569, 10332, 10333 }) -- Holy Strike, Forever only
 	addSpell({ school = HOLY, takes = INSTANT_HOLY_TAKES }, { 1311606, 20473, 20929, 20930 }) -- Holy Shock; Forever's first rank, then the Classic ranks
 	hits(HOLY, { 407632 }) -- Hammer of the Righteous
-	judges({ 20271 }) -- Judgement
+	-- Swift Judgement is a Protection talent's cast (1.60.1.71139); a Judgement's
+	-- damage came at its own timestamp after each of other Paladins' 20 casts in
+	-- the Combat Log Files.
+	judges({ 20271, 1310994 }) -- Judgement, Swift Judgement
 
 	-- Priest
 	hits(HOLY, { 585, 591, 598, 984, 1004, 6060, 10933, 10934 }) -- Smite

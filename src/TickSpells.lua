@@ -29,8 +29,8 @@ local _, ns = ...
 -- channelled ones are here (Blizzard, Hellfire, Hurricane, Rain of Fire,
 -- Volley): the player can neither swing nor cast while channelling, and the
 -- channel's stop ends the ticks, so a proc with no cast, such as a seal's,
--- seldom lands on the tick grid. During Consecration such procs would take
--- its icon.
+-- seldom lands on the tick grid. Consecration's ticks have their own, narrower
+-- grid in Identity (see GroundSpell), which a Seal Proc seldom fits.
 --
 -- Ticks come only from the player's casts. The pets' spells are here so that
 -- a pet's missed application gets its spell, as in DirectSpells.lua.

@@ -1,5 +1,10 @@
 # Changelog
 
+## 22
+
+- Your Consecration ticks now show its icon, and your Seal procs and Judgements keep theirs while it's down. A tick that lands with a Seal proc shows both as possible icons.
+- Judgements from Swift Judgement now show its icon.
+
 ## 21
 
 - With Consecration down, its ticks now rarely take the icon of your Exorcism, Holy Shock, or Hammer of Wrath. Before, a tick could take it, and the spell's own number then showed no icon.

@@ -249,11 +249,13 @@ describe("Spell Identity", function()
 					hitEntry(5, "nameplate1", HOLY), lineEntry(5, "direct") }))
 			end)
 
-			it("gives none to Holy Hits near a Judgement during Consecration, whichever comes first", function()
+			-- The Hit on Consecration's grid could be a tick, so the cast stays for
+			-- the Hit off it.
+			it("gives none to a Holy Hit near a Judgement on Consecration's grid, and Judgement to one off it", function()
 				local function holy(time)
 					return { hitEntry(time, "nameplate1", HOLY), lineEntry(time, "direct") }
 				end
-				assert.are.same({ "none", "none" }, shownSpells(entriesOf({ castEntry(2, CONSECRATION), castEntry(5.95, JUDGEMENT) },
+				assert.are.same({ "none", JUDGEMENT }, shownSpells(entriesOf({ castEntry(2, CONSECRATION), castEntry(5.95, JUDGEMENT) },
 					holy(6), holy(6.1))))
 				assert.are.same({ "none" }, shownSpells(entriesOf({ castEntry(2, CONSECRATION), castEntry(6, JUDGEMENT) },
 					holy(6))))
@@ -280,6 +282,103 @@ describe("Spell Identity", function()
 		end)
 	end)
 
+	-- Other Paladins' ticks came at their cast plus whole seconds, plus 0.008 to
+	-- 0.06 s, and their Seal Procs up to 0.086 s after their swing (Combat Log
+	-- Files, Paladin Icons Research).
+	describe("of a Consecration tick", function()
+		local RIGHTEOUSNESS, JUDGEMENT, EXORCISM, SWIFT_JUDGEMENT = 20154, 20271, 879, 1310994
+
+		local function swing(identity, time)
+			identity.Line({ kind = "line", time = time, lineKind = "swing" })
+		end
+
+		-- An Identity that started at 0, with Consecration cast at 50.
+		local function consecrated()
+			local identity = Identity.New({})
+			cast(identity, 0, SHADOW_BOLT)
+			cast(identity, 50, CONSECRATION)
+			return identity
+		end
+
+		it("gives Consecration to a Holy direct hit on its grid, on any unit, for its 8 ticks", function()
+			local identity = consecrated()
+			assert.are.equal(CONSECRATION, of(identity, 51.03, "direct", HOLY))
+			assert.are.equal(CONSECRATION, of(identity, 51.03, "direct", HOLY, "nameplate2"))
+			assert.are.equal(CONSECRATION, of(identity, 54.96, "direct", HOLY))
+			assert.are.equal(CONSECRATION, of(identity, 58.05, "direct", HOLY))
+			assert.is_nil(of(consecrated(), 59, "direct", HOLY))
+		end)
+
+		it("gives none to a Holy direct hit off its grid, or to a Hit of another school on it", function()
+			assert.is_nil(of(consecrated(), 52.1, "direct", HOLY))
+			assert.is_nil(of(consecrated(), 52.5, "direct", HOLY))
+			assert.is_nil(of(consecrated(), 52, "direct", FIRE))
+			assert.is_nil(of(consecrated(), 52, "tick", HOLY))
+		end)
+
+		it("gives none on the grid of a secret cast, which could be Consecration", function()
+			local identity = Identity.New({})
+			cast(identity, 0, SHADOW_BOLT)
+			cast(identity, 50, "<secret>")
+			assert.are.same({}, { identity.Of({ time = 52, unit = "nameplate1", school = HOLY }, { lineKind = "direct" }) })
+		end)
+
+		it("gives the Active Seal to a Proc off the grid", function()
+			local identity = consecrated()
+			cast(identity, 50.5, RIGHTEOUSNESS)
+			swing(identity, 52.5)
+			assert.are.equal(RIGHTEOUSNESS, of(identity, 52.53, "direct", HOLY))
+		end)
+
+		it("gives a Proc on the grid Consecration and the Active Seal as its Possible Spells", function()
+			local identity = consecrated()
+			cast(identity, 50.5, RIGHTEOUSNESS)
+			swing(identity, 51.98)
+			assert.are.same({ nil, { CONSECRATION, RIGHTEOUSNESS } },
+				{ identity.Of({ time = 52.02, unit = "nameplate1", school = HOLY }, { lineKind = "direct" }) })
+		end)
+
+		it("gives Judgement to its Hit off the grid", function()
+			local identity = consecrated()
+			cast(identity, 52.4, JUDGEMENT)
+			assert.are.equal(JUDGEMENT, of(identity, 52.45, "direct", HOLY))
+		end)
+
+		it("gives a Judgement's Hit on the grid Judgement and Consecration as its Possible Spells, and keeps the cast", function()
+			local identity = consecrated()
+			cast(identity, 52.95, JUDGEMENT)
+			assert.are.same({ nil, { CONSECRATION, JUDGEMENT } },
+				{ identity.Of({ time = 53, unit = "nameplate1", school = HOLY }, { lineKind = "direct" }) })
+			assert.are.equal(JUDGEMENT, of(identity, 53.1, "direct", HOLY))
+		end)
+
+		it("gives Exorcism its late Hit off the grid, and Possible Spells on it", function()
+			local off = consecrated()
+			cast(off, 52.3, EXORCISM)
+			assert.are.equal(EXORCISM, of(off, 52.6, "direct", HOLY))
+			local on = consecrated()
+			cast(on, 52.5, EXORCISM)
+			assert.are.same({ nil, { EXORCISM, CONSECRATION } },
+				{ on.Of({ time = 53, unit = "nameplate1", school = HOLY }, { lineKind = "direct" }) })
+		end)
+
+		it("gives Swift Judgement to its Hit, as a Judgement", function()
+			local identity = Identity.New({})
+			cast(identity, 0, SHADOW_BOLT)
+			cast(identity, 50, SWIFT_JUDGEMENT)
+			assert.are.equal(SWIFT_JUDGEMENT, of(identity, 50.01, "direct", HOLY))
+			local late = Identity.New({})
+			cast(late, 0, SHADOW_BOLT)
+			cast(late, 50, SWIFT_JUDGEMENT)
+			assert.is_nil(of(late, 50.25, "direct", HOLY))
+		end)
+
+		it("shows Consecration's icon on a tick through Flow", function()
+			assert.are.same({ CONSECRATION }, shownSpells({ castEntry(0, SHADOW_BOLT), castEntry(50, CONSECRATION),
+				hitEntry(52.03, "nameplate1", HOLY), lineEntry(52.03, "direct") }))
+		end)
+	end)
+
 	describe("of a Holy direct spell near Consecration", function()
 		local EXORCISM, HOLY_SHOCK, HAMMER_OF_WRATH = 879, 20473, 24275
 
@@ -290,14 +389,22 @@ describe("Spell Identity", function()
 			return identity
 		end
 
-		it("during Consecration, gives Exorcism and Holy Shock only to a Hit up to 0.2 s after the cast, and Hammer of Wrath 0.5 s", function()
+		it("during Consecration, gives Exorcism and Holy Shock a Hit on its grid only up to 0.2 s after the cast, and Hammer of Wrath 0.5 s", function()
 			for spellID, takes in pairs({ [EXORCISM] = 0.2, [HOLY_SHOCK] = 0.2, [HAMMER_OF_WRATH] = 0.5 }) do
 				local inside = consecrated()
-				cast(inside, 5, spellID)
-				assert.are.equal(spellID, of(inside, 5 + takes - 0.01, "direct", HOLY))
+				cast(inside, 6 - takes + 0.01, spellID)
+				assert.are.equal(spellID, of(inside, 6, "direct", HOLY))
 				local outside = consecrated()
-				cast(outside, 5, spellID)
-				assert.is_nil(of(outside, 5 + takes + 0.05, "direct", HOLY))
+				cast(outside, 6 - takes - 0.05, spellID)
+				assert.is_nil(of(outside, 6, "direct", HOLY))
+			end
+		end)
+
+		it("during Consecration, gives Exorcism, Holy Shock, and Hammer of Wrath a late Hit off its grid", function()
+			for _, spellID in ipairs({ EXORCISM, HOLY_SHOCK, HAMMER_OF_WRATH }) do
+				local identity = consecrated()
+				cast(identity, 5, spellID)
+				assert.are.equal(spellID, of(identity, 5.6, "direct", HOLY))
 			end
 		end)
 
@@ -313,10 +420,10 @@ describe("Spell Identity", function()
 		end)
 
 		-- A Holy Shock on a friend heals, so its cast stays open with no Hit.
-		it("gives no Holy Shock to a Consecration tick 0.3 s after a Holy Shock with no Hit", function()
+		it("gives no Holy Shock to a Consecration tick 1 s after a Holy Shock with no Hit", function()
 			local identity = consecrated()
 			cast(identity, 5, HOLY_SHOCK)
-			assert.is_nil(of(identity, 5.3, "direct", HOLY))
+			assert.is_nil(of(identity, 6, "direct", HOLY))
 		end)
 
 		-- Codex review: past its 0.2 s, the cast still makes a Hit unsure.
@@ -1413,12 +1520,6 @@ describe("Spell Identity", function()
 			local identity = Identity.New({})
 			cast(identity, 0, VOLLEY)
 			assert.are.equal(VOLLEY, of(identity, 1.3, "directMiss", 1))
-		end)
-
-		it("gives an area spell that is not a channel to no direct hit, as a seal's proc could land on its grid", function()
-			local identity = Identity.New({})
-			cast(identity, 0, CONSECRATION)
-			assert.is_nil(of(identity, 1, "direct", HOLY))
 		end)
 
 		it("never takes a tick Log Line, so it does not tie with another spell's tick", function()
