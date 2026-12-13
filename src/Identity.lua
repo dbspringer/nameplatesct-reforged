@@ -24,7 +24,9 @@ ns.Identity = Identity
 -- swing, a poison by its school and a landed melee hit, a Brand Proc by its
 -- school and the pet's landed swing line (see newSealTracker,
 -- newPoisonTracker and newBrandTracker). A Warrior's Deep Wounds has no cast
--- either, and goes by its rhythm (see newDeepWoundsTracker). A Hunter's Trap
+-- either, and goes by its rhythm (see newDeepWoundsTracker), and a
+-- Consecration tick by its grid of whole seconds after the cast (see
+-- GroundSpell). A Hunter's Trap
 -- Hit comes long after the trap's cast, and goes by its school and the traps
 -- that can still do damage (see newTrapTracker). Each of these Castless Hits'
 -- sources, with Consecration's and Flamestrike's grounds, is one row of
@@ -67,6 +69,15 @@ local SEAL_PROC_WINDOW = ns.Pairing.SEAL_PROC_WINDOW
 local SEAL_DURATION = ns.Pairing.SEAL_DURATION
 -- Other players' Consecration ticked up to 8.1 s after its cast in the Traces.
 local CONSECRATION_DURATION = 8.2
+-- Consecration's ticks, on every unit at once, come at its cast plus whole
+-- seconds: other Paladins' 5924 ticks in four Combat Log Files came 1 to 8 s
+-- after the cast, plus 0.008 to 0.06 s (p1 to p99), with no drift, and the
+-- player's own area spells' first tick Hit came one interval after the
+-- client's cast event, within 0.02 s (p5 to p95; Paladin Icons Research).
+-- A tick on this grid is told from a Seal Proc, which comes just after a
+-- swing; a wider tolerance lets more Procs and Holy Shield hits fit it.
+local CONSECRATION_TICKS = 8
+local CONSECRATION_GRID_TOLERANCE = 0.06
 -- How long Flamestrike's ground can still make a Hit after its cast: its last
 -- ground damage came 8.034 s after the cast in the Combat Log Files, and
 -- Pairing lets a direct line come up to 0.125 s before its Hit.
@@ -245,8 +256,9 @@ local function newSealTracker()
 	-- frame's casts to Identity before its Hits), so a Hit looks up the Seal of
 	-- its own moment.
 	local sealChanges = {}
-	-- The player's recent casts of Consecration, or ones that could be, oldest
-	-- first. A late Hit can need an older one than the latest.
+	-- The player's recent casts of Consecration, or ones that could be (secret),
+	-- oldest first: { time, entry, spellID, secret }. A late Hit can need an
+	-- older one than the latest.
 	local consecrations = {}
 	-- The player's latest swing lines that landed.
 	local swingLines = newTriggers(SEAL_PROC_WINDOW)
@@ -260,11 +272,12 @@ local function newSealTracker()
 		sealChanges[#sealChanges + 1] = { time = record.time, entry = record.entry, spellID = spellID }
 	end
 
-	local function noteConsecration(record)
+	local function noteConsecration(record, secret)
 		while consecrations[1] and record.time - consecrations[1].time > CONSECRATION_DURATION + SEAL_CHANGE_AGE do
 			table.remove(consecrations, 1)
 		end
-		consecrations[#consecrations + 1] = record
+		consecrations[#consecrations + 1] = { time = record.time, entry = record.entry,
+			spellID = not secret and record.spellID or nil, secret = secret == true }
 	end
 
 	local tracker = {}
@@ -276,7 +289,7 @@ local function newSealTracker()
 	function tracker.Cast(record, secret)
 		if secret then
 			changeSeal(record, nil)
-			noteConsecration(record)
+			noteConsecration(record, true)
 			return
 		end
 		local spellID = record.spellID
@@ -307,11 +320,40 @@ local function newSealTracker()
 		return false
 	end
 
+	-- Whether a cast whose spell ID is secret could be a Consecration ticking at
+	-- this Hit's moment. Its grid is not known, so it ties no tick.
+	function tracker.SecretConsecrated(hit)
+		for _, cast in ipairs(consecrations) do
+			if cast.secret and cameBefore(cast, hit) and hit.time - cast.time <= CONSECRATION_DURATION then
+				return true
+			end
+		end
+		return false
+	end
+
+	-- The spell of the player's Consecration whose grid this Hit's moment is on
+	-- (see CONSECRATION_GRID_TOLERANCE), or nil.
+	function tracker.GroundSpell(hit)
+		for _, cast in ipairs(consecrations) do
+			if not cast.secret and cameBefore(cast, hit) then
+				local since = hit.time - cast.time
+				local steps = math.floor(since + 0.5)
+				if steps >= 1 and steps <= CONSECRATION_TICKS
+					and math.abs(since - steps) <= CONSECRATION_GRID_TOLERANCE then
+					return cast.spellID
+				end
+			end
+		end
+		return nil
+	end
+
 	-- The Active Seal's spell if this direct Hit could be its Seal Proc, or nil: a
 	-- proc has no cast and no Tick Rhythm, so only the Seal being on the player and
 	-- a landed swing just before tie it to the Seal. A miss has no school, and
 	-- another on-hit proc's miss looks the same (Touch of the Grave's 21 and
-	-- Windfury's 4 to Seal of Command's 4 in the Traces), so it gets none.
+	-- Windfury's 4 to Seal of Command's 4 in the Traces), so it gets none. A
+	-- Consecration tick on its grid can also be just after a swing (see the
+	-- Seal Proc row), and one from a secret cast at any time.
 	function tracker.ProcSpell(hit, school)
 		if school ~= School.HOLY then
 			return nil
@@ -326,7 +368,7 @@ local function newSealTracker()
 		if not seal or not seal.spellID or hit.time - seal.time > SEAL_DURATION then
 			return nil
 		end
-		if tracker.Consecrated(hit) then
+		if tracker.SecretConsecrated(hit) then
 			return nil
 		end
 		return swingLines.Before(hit.time) and seal.spellID or nil
@@ -896,14 +938,18 @@ function Identity.New(saved, class, startedAt)
 			return nil, possibleOfCasts(fittingCasts)
 		end
 		-- Judgement fits only by being near its cast, and so does a Consecration
-		-- tick, so during Consecration the Hit gets none and the cast stays.
-		-- Other Holy spells keep their icon: their Hit comes at once, so it
-		-- takes the cast before a tick can. A later Hit could be a tick, so
-		-- it gets none, and the cast stays (see takes in DirectSpells.lua).
+		-- tick on its grid, so there the Hit gets the cast's spell and
+		-- Consecration as its Possible Spells, and the cast stays. Other Holy
+		-- spells keep their icon: their Hit comes at once, so it takes the cast
+		-- before a tick can. A later Hit on the grid could be a tick, so it is
+		-- treated the same (see takes in DirectSpells.lua). Off the grid, a
+		-- Hit is no tick; after a secret cast that could be Consecration, any
+		-- Hit could be one, so it gets none.
 		local direct = not found.secret and ns.DirectSpells[found.spellID]
 		if direct and (direct.window or direct.takes and hit.time - found.time > direct.takes)
 			and castlessCould("near", hit, school) then
-			return nil
+			local ground = seals.GroundSpell(hit)
+			return nil, ground and possibleOf({ found.spellID, ground }) or nil
 		end
 		found.used = true
 		found.hitFrom = math.min(found.hitFrom or hit.time, hit.time)
@@ -1470,10 +1516,29 @@ function Identity.New(saved, class, startedAt)
 	-- multi-hit cast with room (isOpen); near, for a cast that fits only
 	-- by being near (Judgement, or a takes time). Each is
 	-- could(hit, school, cast). The claim rows' class and school pairs do not
-	-- overlap, so their order does not matter. Pairing has its own hints for
-	-- the Brand and Seal Procs (PROC_HINTS).
+	-- overlap, except the Seal Proc's and Consecration's: the Seal Proc goes
+	-- first, as it also decides a Hit that both could have made. Pairing has
+	-- its own hints for the Brand and Seal Procs (PROC_HINTS).
 	local function holyOrSecret(school)
 		return school == nil or school == School.HOLY
+	end
+	-- Whether a multi-hit cast that a Hit already took has room for this one
+	-- too, so the Hit can be its, while isOpen keeps the cast from it as a
+	-- castless ground could have made it: then no castless claim may take the
+	-- Hit either, or a list without the cast's spell.
+	local function reusedCould(hit, school)
+		if not castlessCould("reuse", hit, school) then
+			return false
+		end
+		for _, cast in ipairs(casts) do
+			local age = hit.time - cast.time
+			local known = not cast.secret and schoolOf(cast.spellID)
+			if cast.used and age >= 0 and age <= DIRECT_WINDOW and hasRoom(cast, hit)
+				and not (known and known ~= school) then
+				return true
+			end
+		end
+		return false
 	end
 	local function castlessRows()
 		local rows = {}
@@ -1556,26 +1621,46 @@ function Identity.New(saved, class, startedAt)
 		-- A Seal or a Consecration from before Identity started, as before a
 		-- /reload, is in no list, so a Holy Hit gets no stack until a Seal
 		-- from then has run out.
+		-- On Consecration's grid, a Proc just after a swing can be a tick too.
 		rows[#rows + 1] = { name = "Seal Proc", at = "areas", schools = { [School.HOLY] = true },
 			against = "none", claim = function(hit)
-				return seals.ProcSpell(hit, School.HOLY)
+				if reusedCould(hit, School.HOLY) then
+					return nil
+				end
+				local seal = seals.ProcSpell(hit, School.HOLY)
+				local ground = seal and seals.GroundSpell(hit)
+				if ground then
+					return nil, possibleOf({ seal, ground })
+				end
+				return seal
 			end, could = {
 				stack = function(hit, school)
 					return holyOrSecret(school)
 						and (seals.ProcSpell(hit, School.HOLY) ~= nil or hit.time - startedAt <= SEAL_DURATION)
 				end,
 			} }
-		-- Consecration's ticks are direct Holy Hits with no cast of their own.
+		-- Consecration's ticks are direct Holy Hits with no cast of their own,
+		-- tied to the player by its grid (see GroundSpell).
 		local function consecrated(hit, school)
 			return holyOrSecret(school) and seals.Consecrated(hit)
 		end
-		rows[#rows + 1] = { name = "Consecration", could = {
-			stack = consecrated,
-			reuse = function(hit, school)
-				return consecrated(hit, school) or holyOrSecret(school) and hit.time - startedAt <= CONSECRATION_DURATION
-			end,
-			near = consecrated,
-		} }
+		rows[#rows + 1] = { name = "Consecration", at = "areas", schools = { [School.HOLY] = true },
+			against = "yield", claim = function(hit)
+				-- A secret cast could be the Seal of a Proc, or another
+				-- Consecration.
+				if reusedCould(hit, School.HOLY) or seals.SecretConsecrated(hit) then
+					return nil
+				end
+				return seals.GroundSpell(hit)
+			end, could = {
+				stack = consecrated,
+				reuse = function(hit, school)
+					return consecrated(hit, school) or holyOrSecret(school) and hit.time - startedAt <= CONSECRATION_DURATION
+				end,
+				near = function(hit, school)
+					return holyOrSecret(school) and (seals.GroundSpell(hit) ~= nil or seals.SecretConsecrated(hit))
+				end,
+			} }
 		-- An older Flamestrike's ground burns with direct Fire Hits.
 		rows[#rows + 1] = { name = "Flamestrike ground", could = {
 			reuse = function(hit, school, cast)
