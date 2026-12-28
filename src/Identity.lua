@@ -30,7 +30,8 @@ ns.Identity = Identity
 -- Hit comes long after the trap's cast, and goes by its school and the traps
 -- that can still do damage (see newTrapTracker). Each of these Castless Hits'
 -- sources, with Consecration's and Flamestrike's grounds, is one row of
--- castlessRows, which says how a cast that fits changes its claim.
+-- castlessRows, which says how a cast that fits changes its claim. A Shield
+-- Hit has a Line Kind of its own, so no cast fits it, and goes by its school.
 -- When it is not sure, it gives none. A Hit that gets none can still get its
 -- Possible Spells, when one of two or three known spells surely made it (see
 -- ofTick and possibleOfCasts).
@@ -1756,6 +1757,9 @@ function Identity.New(saved, class, startedAt)
 		local plate = plateOf(hit)
 		local miss = isMiss(line.lineKind)
 		local school = not miss and not issecretvalue(hit.school) and hit.school or nil
+		if line.lineKind == "shield" then
+			return ns.ShieldSpells[school]
+		end
 		local group = ns.LineKind.Group(line.lineKind)
 		if group == "tick" then
 			local spellID, possible, fits = ofTick(hit, school, together, sure, plate)

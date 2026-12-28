@@ -1,5 +1,9 @@
 # Changelog
 
+## 24
+
+- Numbers from Thorns, Retribution Aura, and Fire Shield now show their icon, on you and on your pet, whoever cast it. A resisted one has no icon, and an item's damage shield can show one of these icons. If your spell filter lists `unknown` to hide these numbers, list their names instead.
+
 ## 23
 
 - Lacerate's hits now show its icon, and so do its ticks when you stack it.
