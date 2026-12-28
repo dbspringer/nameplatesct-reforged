@@ -92,11 +92,11 @@ function Trace.Base(name)
 end
 
 -- The first rank of each damage shield rank in a Label, as Spell Identity shows
--- a Shield Hit's first rank. Add a rank when a Trace has it.
+-- a Shield Hit's first rank (ranks from Forever's build 1.60.1.71139).
 local SHIELD_FIRST_RANK = {
-	[10298] = 7294, [10300] = 7294, [10301] = 7294, -- Retribution Aura
-	[11770] = 2947, [11771] = 2947, -- Fire Shield
-	[1075] = 467, -- Thorns
+	[10298] = 7294, [10299] = 7294, [10300] = 7294, [10301] = 7294, -- Retribution Aura
+	[8316] = 2947, [8317] = 2947, [11770] = 2947, [11771] = 2947, -- Fire Shield
+	[782] = 467, [1075] = 467, [8914] = 467, [9756] = 467, [9910] = 467, -- Thorns
 }
 
 -- The Trace of this name, and its Labels, a damage shield's by its first rank.

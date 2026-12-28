@@ -2,7 +2,7 @@
 
 ## 24
 
-- Numbers from Thorns, Retribution Aura, and Fire Shield now show their icon, on you and on your pet, whoever cast it. A resisted one has no icon, and an item's damage shield can show one of these icons. If your spell filter lists `unknown` to hide these numbers, list their names instead.
+- Numbers from Thorns, Retribution Aura, and Fire Shield now show their icon, on you and on your pet, whoever cast it. A resisted one has no icon, and an item's damage shield can show one of these icons. If your spell filter lists `unknown` to hide these numbers, add their names to the list too.
 
 ## 23
 
