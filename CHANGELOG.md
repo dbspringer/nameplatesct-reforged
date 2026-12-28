@@ -1,5 +1,9 @@
 # Changelog
 
+## 23
+
+- When the "Fix and reload" window shows because you picked another combat log filter, it now names that filter. Pick "My actions" again above the Combat Log tab, or let the window do it.
+
 ## 22
 
 - Your Consecration ticks now show its icon, and your Seal procs and Judgements keep theirs while it's down. A tick that lands with a Seal proc shows no icon, or both as possible icons.
