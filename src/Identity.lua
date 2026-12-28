@@ -541,10 +541,31 @@ end
 local function newDeepWoundsTracker()
 	-- By plate, the time of the latest Physical Hit with no cast.
 	local lastBleed = setmetatable({}, { __mode = "k" })
+	-- By plate, the times of each such Hit in the last interval, for a player
+	-- with a Shield Spike, whose Hits come between Deep Wounds' ticks.
+	local recentBleeds = setmetatable({}, { __mode = "k" })
 	-- The times of the player's recent casts that can be Sweeping Strikes: its
 	-- own, or one whose spell ID is secret. A held Hit is decided up to
 	-- DECIDE_LATE late, so a later cast must not replace an older one.
 	local sweepings = {}
+
+	local function onRhythm(hit, from)
+		return math.abs(hit.time - from - DEEP_WOUNDS_INTERVAL) <= TICK_TOLERANCE
+	end
+
+	-- Whether the Hit is one interval after any recent one on its plate, which
+	-- it then joins.
+	local function onRecentRhythm(hit, plate)
+		local fits, kept = false, { hit.time }
+		for _, time in ipairs(recentBleeds[plate] or {}) do
+			fits = fits or onRhythm(hit, time)
+			if hit.time - time <= DEEP_WOUNDS_INTERVAL + TICK_TOLERANCE then
+				kept[#kept + 1] = time
+			end
+		end
+		recentBleeds[plate] = kept
+		return fits
+	end
 
 	local tracker = {}
 
@@ -573,23 +594,26 @@ local function newDeepWoundsTracker()
 	-- direct says it came on a direct line, as Sweeping Strikes' Hits do, and
 	-- startedAt is when Identity started: a Sweeping Strikes cast before it,
 	-- as before a /reload, is unseen. blocked says another source could have
-	-- made it: it keeps the rhythm going, but gets none. The second value says
-	-- that Sweeping Strikes could have made it.
-	function tracker.ProcSpell(hit, plate, direct, startedAt, blocked)
+	-- made it: it keeps the rhythm going, but gets none. spiked says the
+	-- player's shield has a spike. The second value says that Sweeping Strikes
+	-- could have made the Hit.
+	function tracker.ProcSpell(hit, plate, direct, startedAt, blocked, spiked)
+		local sweeping = direct and (hit.time - startedAt <= SWEEPING_STRIKES_DURATION or sweepingAt(hit))
 		-- A held Hit decided after a newer one on its plate keeps the rhythm
 		-- on the newer one, and gets none.
 		local last = lastBleed[plate]
 		if last and hit.time < last then
-			return nil
+			return nil, sweeping
 		end
 		lastBleed[plate] = hit.time
+		local recent = spiked and onRecentRhythm(hit, plate)
 		if blocked then
 			return nil
 		end
-		if direct and (hit.time - startedAt <= SWEEPING_STRIKES_DURATION or sweepingAt(hit)) then
+		if sweeping then
 			return nil, true
 		end
-		if last and math.abs(hit.time - last - DEEP_WOUNDS_INTERVAL) <= TICK_TOLERANCE then
+		if recent or last and onRhythm(hit, last) then
 			return DEEP_WOUNDS
 		end
 	end
@@ -1625,8 +1649,11 @@ function Identity.New(saved, class, startedAt)
 					if takenCastCould(hit, "direct", school, plate) then
 						return true, nil
 					end
-					local bleed, sweeping = deepWounds.ProcSpell(hit, plate, true, startedAt)
-					local spike = not sweeping and ns.SpikeSpells[line.spike] or nil
+					local spike = ns.SpikeSpells[line.spike]
+					local bleed, sweeping = deepWounds.ProcSpell(hit, plate, true, startedAt, false, spike ~= nil)
+					if sweeping then
+						return true, nil
+					end
 					if bleed and spike then
 						return true, nil, possibleOf({ bleed, spike })
 					end

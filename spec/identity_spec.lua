@@ -821,11 +821,22 @@ describe("Spell Identity", function()
 			assert.are.same({ IRON_SPIKE, DEEP_WOUNDS }, possible)
 		end)
 
-		it("is none for a Warrior while Sweeping Strikes' extra Hits can come", function()
+		it("keeps Deep Wounds possible on its rhythm when Spike Hits come between its ticks", function()
+			local identity = Identity.New({}, "WARRIOR")
+			cast(identity, 0, BATTLE_SHOUT)
+			local function possibleAt(time)
+				return select(2, spiked(identity, time, IRON))
+			end
+			assert.are.same({ nil, nil, { IRON_SPIKE, DEEP_WOUNDS }, nil, { IRON_SPIKE, DEEP_WOUNDS } },
+				{ possibleAt(100), possibleAt(101), possibleAt(103), possibleAt(104.5), possibleAt(106) })
+		end)
+
+		it("is none for a Warrior while Sweeping Strikes' extra Hits can come, also for a Hit decided late", function()
 			local identity = Identity.New({}, "WARRIOR")
 			cast(identity, 0, BATTLE_SHOUT)
 			cast(identity, 100, SWEEPING_STRIKES)
 			assert.is_nil(spiked(identity, 102, IRON))
+			assert.is_nil(spiked(identity, 101.9, IRON))
 		end)
 	end)
 
