@@ -71,6 +71,33 @@ local function shownSpells(entries, saved)
 end
 
 describe("Spell Identity", function()
+	describe("of a Shield Hit", function()
+		local RETRIBUTION_AURA, FIRE_SHIELD, THORNS = 7294, 2947, 467
+
+		it("goes by its school, whatever the class", function()
+			for _, class in ipairs({ "WARLOCK", "DRUID" }) do
+				local identity = Identity.New({}, class)
+				assert.are.same({ RETRIBUTION_AURA, FIRE_SHIELD, THORNS }, { of(identity, 1, "shield", HOLY),
+					of(identity, 1, "shield", FIRE), of(identity, 1, "shield", NATURE) })
+			end
+		end)
+
+		it("is none for another school, a secret one, and a miss, which reports Physical whatever the shield", function()
+			local identity = Identity.New({})
+			assert.is_nil(of(identity, 1, "shield", SHADOW))
+			assert.is_nil(of(identity, 1, "shield", "<secret>"))
+			assert.is_nil(of(identity, 1, "shieldMiss", PHYSICAL))
+		end)
+
+		it("leaves a cast of its school for the cast's own Hit", function()
+			local SEARING_PAIN = 5676
+			local identity = Identity.New({}, "WARLOCK")
+			cast(identity, 1, SEARING_PAIN)
+			assert.are.same({ FIRE_SHIELD, SEARING_PAIN },
+				{ of(identity, 1.1, "shield", FIRE), of(identity, 1.2, "direct", FIRE) })
+		end)
+	end)
+
 	describe("of a Seal Proc", function()
 		local RIGHTEOUSNESS, COMMAND, FURY, WISDOM, MARTYRDOM = 20154, 20375, 1311649, 20166, 407798
 		local JUDGEMENT, EXORCISM = 20271, 879

@@ -118,8 +118,16 @@ _Avoid_: Brand damage, Brand hit
 Your Hit from a Hunter's trap: Immolation Trap's ticks, or Explosive Trap's blast and its ground's ticks. The player sets the trap with a cast, and a mob sets it off later, so the Hit comes long after the cast. It is not a Proc, as it has a cast.
 _Avoid_: Trap damage, trap tick, trap proc
 
+**Shield Hit**:
+Your Hit made by a damage shield on the player or the pet, such as Thorns, when an enemy's melee hit lands on them, with no cast of its own. Another player can have cast the shield. It is not a Proc, as the enemy's hit sets it off.
+_Avoid_: Thorns hit, reflect, damage shield proc
+
+**Spike Hit**:
+Your Hit made by the spike on the player's shield when the player blocks, with no cast of its own. The game reports it as a direct hit, not as a damage shield's.
+_Avoid_: Shield Hit, shield spike proc, block proc
+
 **Castless Hit**:
-Your Hit that no cast fits at its time: a Proc, a Trap Hit, or the tick of a ground such as Consecration or Flamestrike. Spell Identity ties it to the player by something other than a cast that fits: a landed swing or pet line, a trap or ground that can still do damage, or its own rhythm.
+Your Hit that no cast fits at its time: a Proc, a Trap Hit, a Shield Hit, a Spike Hit, or the tick of a ground such as Consecration or Flamestrike. Spell Identity ties it to the player by something other than a cast that fits: a landed swing or pet line, a trap or ground that can still do damage, its own rhythm, a damage shield's Log Line, or the spike on the player's shield.
 _Avoid_: Castless source, cast-free hit, untied hit
 
 **Spell Facts**:

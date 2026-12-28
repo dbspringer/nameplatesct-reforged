@@ -159,6 +159,17 @@ ns.ConsecrationSpells = { [20116] = true, [20922] = true, [20923] = true, [20924
 -- of their own, which the tick table leaves out (see Identity).
 ns.FlamestrikeSpells = { [2120] = true, [2121] = true, [8422] = true, [8423] = true, [10215] = true, [10216] = true }
 
+-- The damage shields that a player can cast, by the school of their Shield
+-- Hits, each as its first rank, since nothing tells the rank. They are the
+-- only damage shield auras in a class or pet skill line or a talent in
+-- Forever's spell data (build 1.60.1.71139, aura 15). Some items' and mobs'
+-- shields share a school with one, and take its icon (ADR 0004).
+ns.ShieldSpells = {
+	[HOLY] = 7294, -- Retribution Aura
+	[FIRE] = 2947, -- Fire Shield, the Imp's
+	[NATURE] = 467, -- Thorns
+}
+
 -- A Hunter's traps, by the spell ID of the cast that sets one, from Forever's
 -- spell data (build 1.60.1.71139). A mob sets the trap off later, and its
 -- damage is another spell with no cast (see Identity's newTrapTracker): each
