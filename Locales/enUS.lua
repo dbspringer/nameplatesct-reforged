@@ -144,6 +144,7 @@ L["Y Offset"] = true
 L["Y Variance"] = true
 L["YOUR ENEMY NAMEPLATES ARE DISABLED, NAMEPLATESCT WILL NOT WORK!!"] = true
 L["Your combat log needs a few changes so the addon can tell which hits are yours and your pet's.\n\nFix and reload updates Blizzard's \"%s\" filter, including its line colours, and switches your combat log to it."] = true
+L["Your combat log uses the \"%s\" filter, which doesn't give this addon what it needs to tell which hits are yours and your pet's.\n\nFix and reload sets up \"%s\" and switches your combat log to it. If you pick another filter later, this window can come back."] = true
 L["Your combat log has no \"%s\" filter, so some numbers can't show.\n\nPress Defaults in the combat log settings to get it back."] = true
 L["Your combat log uses the \"%s\" filter, and this addon can't read its colours, so your numbers can't show.\n\nTo use this addon, pick \"%s\" in your combat log. The addon then offers its fix at your next reload."] = true
 L["Your hit has no enemy nameplate to show on. Press %s to turn on enemy nameplates."] = true

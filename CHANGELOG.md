@@ -3,6 +3,7 @@
 ## 23
 
 - Lacerate's hits now show its icon, and so do its ticks when you stack it.
+- When the "Fix and reload" window shows because you picked another combat log filter, it now names that filter. Pick "My actions" again above the Combat Log tab, or let the window do it.
 
 ## 22
 
