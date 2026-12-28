@@ -64,8 +64,9 @@ local function offer()
 		build()
 	end
 	local picked = saved.filters[saved.currentFilter]
-	if state == "fixable" and picked and picked.name ~= myActions then
-		text:SetText(L["Your combat log uses the \"%s\" filter, but this addon needs \"%s\" to tell which hits are yours and your pet's.\n\nFix and reload sets up \"%s\" and switches your combat log to it. Keep it picked, or this window comes back."]:format(tostring(picked.name), myActions, myActions))
+	local otherPicked = type(picked) == "table" and type(picked.name) == "string" and picked.name ~= myActions
+	if state == "fixable" and otherPicked then
+		text:SetText(L["Your combat log uses the \"%s\" filter, which doesn't give this addon what it needs to tell which hits are yours and your pet's.\n\nFix and reload sets up \"%s\" and switches your combat log to it. If you pick another filter later, this window can come back."]:format(picked.name, myActions))
 		fixButton:Show()
 	elseif state == "fixable" then
 		text:SetText(L["Your combat log needs a few changes so the addon can tell which hits are yours and your pet's.\n\nFix and reload updates Blizzard's \"%s\" filter, including its line colours, and switches your combat log to it."]:format(myActions))

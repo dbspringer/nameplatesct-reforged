@@ -2,7 +2,7 @@
 
 ## 23
 
-- When the "Fix and reload" window shows because you picked another combat log filter, it now says so. Keep "My actions" picked above the Combat Log tab, and it won't come back.
+- When the "Fix and reload" window shows because you picked another combat log filter, it now names that filter. Pick "My actions" again above the Combat Log tab, or let the window do it.
 
 ## 22
 
