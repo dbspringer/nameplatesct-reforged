@@ -36,6 +36,7 @@ globals = {
 	"C_UI",
 	"C_CombatLog",
 	"issecretvalue",
+	"C_Item",
 	"C_Spell",
 	"Enum",
 	"Settings",

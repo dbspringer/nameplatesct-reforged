@@ -363,7 +363,8 @@ function Adapter.New(onRecord)
 			end
 		elseif event == "COMBAT_LOG_MESSAGE" then
 			if not isRefill(entry[7]) then
-				add(entry, { kind = "line", lineKind = entry.lineKind, hasPet = entry.hasPet })
+				add(entry, { kind = "line", lineKind = entry.lineKind, hasPet = entry.hasPet,
+					spike = entry.spike })
 			end
 		elseif event == "UNIT_SPELLCAST_SENT" then
 			-- entry[4] is the target's name, which can be secret.
