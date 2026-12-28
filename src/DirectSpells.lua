@@ -170,6 +170,16 @@ ns.ShieldSpells = {
 	[NATURE] = 467, -- Thorns
 }
 
+-- A Shield Spike's damage spell, by the enchantment it puts on the shield, from
+-- Forever's spell data (build 1.60.1.71139: effect 53 of the spike's spell
+-- names the enchantment). It is a proc on a block (aura 43), so its Hit is a
+-- Physical direct one, not a damage shield's.
+ns.SpikeSpells = {
+	[43] = 9784, -- Iron Shield Spike
+	[463] = 9782, -- Mithril Shield Spike
+	[1704] = 16624, -- Thorium Shield Spike
+}
+
 -- A Hunter's traps, by the spell ID of the cast that sets one, from Forever's
 -- spell data (build 1.60.1.71139). A mob sets the trap off later, and its
 -- damage is another spell with no cast (see Identity's newTrapTracker): each

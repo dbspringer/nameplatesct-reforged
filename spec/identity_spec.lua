@@ -782,6 +782,53 @@ describe("Spell Identity", function()
 		end)
 	end)
 
+	-- No Trace has a player with a Shield Spike yet: these rest on the spell
+	-- data and on a party member's 229 Hits in a Combat Log File.
+	describe("of a Spike Hit", function()
+		local IRON, THORIUM = 43, 1704
+		local IRON_SPIKE, THORIUM_SPIKE, DEEP_WOUNDS = 9784, 16624, 12834
+		local SHIELD_SLAM, BATTLE_SHOUT, SWEEPING_STRIKES = 23922, 6673, 12292
+
+		local function spiked(identity, time, spike, lineKind, school, unit)
+			return identity.Of({ time = time, unit = unit or "nameplate1", school = school or PHYSICAL },
+				{ lineKind = lineKind or "direct", spike = spike })
+		end
+
+		it("goes by the spike on the player's shield, for a Physical direct Hit with no cast", function()
+			local identity = Identity.New({}, "PALADIN")
+			assert.are.same({ IRON_SPIKE, THORIUM_SPIKE }, { spiked(identity, 1, IRON), spiked(identity, 2, THORIUM) })
+			assert.is_nil(spiked(identity, 3, nil))
+			assert.is_nil(spiked(identity, 4, IRON, "tick"))
+			assert.is_nil(spiked(identity, 5, IRON, "directMiss"))
+			assert.is_nil(spiked(identity, 6, IRON, "direct", FIRE))
+			assert.is_nil(spiked(identity, 7, IRON, "direct", "<secret>"))
+		end)
+
+		it("leaves a strike's Hit to its cast, and is none while that cast could still be the Hit's", function()
+			local identity = Identity.New({}, "PALADIN")
+			cast(identity, 1, SHIELD_SLAM)
+			local strike = spiked(identity, 1, IRON)
+			assert.are.same({ SHIELD_SLAM, nil, IRON_SPIKE },
+				{ strike, spiked(identity, 1.2, IRON, "direct", PHYSICAL, "nameplate2"), spiked(identity, 9, IRON) })
+		end)
+
+		it("shares a Warrior's Hit on Deep Wounds' rhythm as Possible Spells, as both come on direct lines", function()
+			local identity = Identity.New({}, "WARRIOR")
+			cast(identity, 0, BATTLE_SHOUT)
+			local first = spiked(identity, 100, IRON)
+			local spellID, possible = spiked(identity, 103, IRON)
+			assert.are.same({ IRON_SPIKE, nil, IRON_SPIKE }, { first, spellID, spiked(identity, 104.5, IRON) })
+			assert.are.same({ IRON_SPIKE, DEEP_WOUNDS }, possible)
+		end)
+
+		it("is none for a Warrior while Sweeping Strikes' extra Hits can come", function()
+			local identity = Identity.New({}, "WARRIOR")
+			cast(identity, 0, BATTLE_SHOUT)
+			cast(identity, 100, SWEEPING_STRIKES)
+			assert.is_nil(spiked(identity, 102, IRON))
+		end)
+	end)
+
 	describe("of Deep Wounds", function()
 		local DEEP_WOUNDS, SWEEPING_STRIKES, REND, BATTLE_SHOUT = 12834, 12292, 772, 6673
 

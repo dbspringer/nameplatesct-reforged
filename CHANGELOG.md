@@ -3,6 +3,7 @@
 ## 24
 
 - Numbers from Thorns, Retribution Aura, and Fire Shield now show their icon, on you and on your pet, whoever cast it. A resisted one has no icon, and an item's damage shield can show one of these icons. If your spell filter lists `unknown` to hide these numbers, add their names to the list too.
+- Damage from an Iron, Mithril, or Thorium Shield Spike on your shield now shows the spike's icon. We haven't tested this one in game yet, so please send a recording if an icon looks wrong.
 
 ## 23
 

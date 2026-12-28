@@ -28,7 +28,9 @@ ns.Identity = Identity
 -- Consecration tick by its grid of whole seconds after the cast (see
 -- GroundSpell). A Hunter's Trap
 -- Hit comes long after the trap's cast, and goes by its school and the traps
--- that can still do damage (see newTrapTracker). Each of these Castless Hits'
+-- that can still do damage (see newTrapTracker). A Spike Hit goes by its
+-- school and the spike on the player's shield, which comes with its Log Line
+-- (see Events.lua). Each of these Castless Hits'
 -- sources, with Consecration's and Flamestrike's grounds, is one row of
 -- castlessRows, which says how a cast that fits changes its claim. A Shield
 -- Hit has a Line Kind of its own, so no cast fits it, and goes by its school.
@@ -571,7 +573,8 @@ local function newDeepWoundsTracker()
 	-- direct says it came on a direct line, as Sweeping Strikes' Hits do, and
 	-- startedAt is when Identity started: a Sweeping Strikes cast before it,
 	-- as before a /reload, is unseen. blocked says another source could have
-	-- made it: it keeps the rhythm going, but gets none.
+	-- made it: it keeps the rhythm going, but gets none. The second value says
+	-- that Sweeping Strikes could have made it.
 	function tracker.ProcSpell(hit, plate, direct, startedAt, blocked)
 		-- A held Hit decided after a newer one on its plate keeps the rhythm
 		-- on the newer one, and gets none.
@@ -584,7 +587,7 @@ local function newDeepWoundsTracker()
 			return nil
 		end
 		if direct and (hit.time - startedAt <= SWEEPING_STRIKES_DURATION or sweepingAt(hit)) then
-			return nil
+			return nil, true
 		end
 		if last and math.abs(hit.time - last - DEEP_WOUNDS_INTERVAL) <= TICK_TOLERANCE then
 			return DEEP_WOUNDS
@@ -1611,18 +1614,31 @@ function Identity.New(saved, class, startedAt)
 				against = "custom", decide = function(hit, _, plate)
 					return true, deepWounds.ProcSpell(hit, plate, false, startedAt, physicalDotRuns(hit))
 				end }
-			-- A taken cast that could be the Hit's leaves the rhythm alone.
+			-- A taken cast that could be the Hit's leaves the rhythm alone. A
+			-- Spike Hit comes on a direct line too, and a mob's swings can put
+			-- one on the rhythm, so there it can be either.
 			rows[#rows + 1] = { name = "Deep Wounds", at = "casts", schools = { [School.PHYSICAL] = true },
-				against = "custom", decide = function(hit, _, plate, school, fitting)
+				against = "custom", decide = function(hit, line, plate, school, fitting)
 					if #fitting() > 0 then
 						return false
 					end
 					if takenCastCould(hit, "direct", school, plate) then
 						return true, nil
 					end
-					return true, deepWounds.ProcSpell(hit, plate, true, startedAt)
+					local bleed, sweeping = deepWounds.ProcSpell(hit, plate, true, startedAt)
+					local spike = not sweeping and ns.SpikeSpells[line.spike] or nil
+					if bleed and spike then
+						return true, nil, possibleOf({ bleed, spike })
+					end
+					return true, bleed or spike
 				end }
 		end
+		-- A strike that hits several mobs can still make this Hit after a Hit
+		-- on another unit took its cast.
+		rows[#rows + 1] = { name = "Spike Hit", at = "casts", schools = { [School.PHYSICAL] = true },
+			against = "takenCast", claim = function(_, line)
+				return ns.SpikeSpells[line.spike]
+			end }
 		if brands then
 			rows[#rows + 1] = { name = "Brand Proc", at = "casts",
 				schools = { [School.SHADOW] = true, [School.FIRE] = true }, secret = true,

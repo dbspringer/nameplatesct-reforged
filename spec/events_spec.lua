@@ -43,6 +43,7 @@ _G.UnitClassification = function() return "normal" end
 _G.UnitClass = function() return "Warlock", "WARLOCK" end
 _G.UnitIsBossMob = function() return false end
 _G.UnitIsPlayer = function() return false end
+_G.GetInventoryItemLink = function() return nil end
 
 local recording, recorded = false, {}
 local ns = { Recorder = {
@@ -222,6 +223,34 @@ describe("Events, with a recording on", function()
 		saved.currentFilter = 1
 		fire("COMBAT_LOG_MESSAGE", "|Ky2|k", 0.90196, 0.90196, 0.90196, 0)
 		assert.are.equal("other", recorded.COMBAT_LOG_MESSAGE.lineKind)
+	end)
+
+	it("reads the spike on the player's shield at a direct Log Line, for its Hit's icon and for the Trace", function()
+		local link
+		local noLink = _G.GetInventoryItemLink
+		_G.GetInventoryItemLink = function(_, slot)
+			return slot == 17 and link or nil
+		end
+		_G.Blizzard_CombatLog_Filters = fixedFilters()
+		finally(function()
+			_G.GetInventoryItemLink = noLink
+			_G.Blizzard_CombatLog_Filters = nil
+		end)
+		local colour = ns.LineKind.EventColours().SPELL_DAMAGE
+		local function spellWith(itemLink)
+			link = itemLink
+			local shown = start()
+			fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+			fire("COMBAT_LOG_MESSAGE", "|Ky1|k", colour.r, colour.g, colour.b, 0)
+			fire("UNIT_COMBAT", "nameplate1", "WOUND", "", 25, 1)
+			now = now + 2
+			onUpdate()
+			return shown[1].spellID or "none", recorded.COMBAT_LOG_MESSAGE.spike or "none"
+		end
+		assert.are.same({ 16624, 1704 }, { spellWith("|cff0070dd|Hitem:12602:1704::::::60:::::|h[Shield]|h|r") })
+		assert.are.same({ "none", "none" }, { spellWith("|cff0070dd|Hitem:12602:::::::60:::::|h[Shield]|h|r") })
+		assert.are.same({ "none", "none" }, { spellWith("<secret>") })
+		assert.are.same({ "none", "none" }, { spellWith(nil) })
 	end)
 
 	it("keeps the plate and the GUID of a report on a unit the player cannot attack", function()

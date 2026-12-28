@@ -147,6 +147,21 @@ local function lineColouring(saved)
 	return ns.LineKind.ColouringOf(saved.filters[saved.currentFilter])
 end
 
+-- The off-hand slot, which holds a shield.
+local SHIELD_SLOT = 17
+
+-- The enchantment of the Shield Spike on the player's shield, or nil. An
+-- item link stays public in combat in a dungeon (tested with the main hand,
+-- 2026-12-28).
+local function shieldSpike()
+	local link = GetInventoryItemLink("player", SHIELD_SLOT)
+	if not link or issecretvalue(link) then
+		return nil
+	end
+	local enchantment = tonumber(link:match("item:%d+:(%d+)"))
+	return ns.SpikeSpells[enchantment] and enchantment or nil
+end
+
 local function onEvent(_, event, ...)
 	local now = GetTime()
 	-- The first argument of the nameplate events, UNIT_COMBAT, and the casts.
@@ -205,6 +220,9 @@ local function onEvent(_, event, ...)
 		entry.colouring = lineColouring(saved)
 		entry.lineKind = ns.LineKind.Of(entry[4], entry[5], entry[6], ns.LogFilter.Reading(saved))
 		entry.hasPet = isTrue(UnitExists("pet"))
+		if entry.lineKind == "direct" then
+			entry.spike = shieldSpike()
+		end
 	elseif CAST_EVENTS[event] and unit == "player" then
 		-- The Nameplate of the player's target at this cast event, which the
 		-- cast need not aim at. Pairing reads it for a Next-Swing Ability.
