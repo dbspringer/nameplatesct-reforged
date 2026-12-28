@@ -1,5 +1,9 @@
 # Changelog
 
+## 23
+
+- Lacerate's hits now show its icon, and so do its ticks when you stack it.
+
 ## 22
 
 - Your Consecration ticks now show its icon, and your Seal procs and Judgements keep theirs while it's down. A tick that lands with a Seal proc shows no icon, or both as possible icons.

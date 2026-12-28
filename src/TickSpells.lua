@@ -6,8 +6,9 @@ local _, ns = ...
 -- its direct hit (a spell in this table needs no Spell Facts); whether its
 -- cast also hits; whether it travels to its target first; whether it is
 -- an area spell, whose ticks come as direct Log Lines; and whether each tick
--- also burns the caster, with a tick Log Line in the same frame. Spell
--- Identity reads ticks only from this table (ADR 0004).
+-- also burns the caster, with a tick Log Line in the same frame; and whether
+-- it stacks, so that a recast extends its ticks but does not move them.
+-- Spell Identity reads ticks only from this table (ADR 0004).
 --
 -- From Forever's spell data (wago.tools DB2, build 1.60.1.70888: SpellEffect
 -- periodic damage and leech auras and school damage effects, SpellMisc school
@@ -54,6 +55,7 @@ local function ticks(interval, school, duration, kind, ids)
 		travels = kind.travels == true,
 		area = kind.area == true,
 		burnsSelf = kind.burnsSelf == true,
+		stacks = kind.stacks == true,
 		-- Sets the order of Possible Spells (see Identity).
 		firstRank = ids[1],
 	}
@@ -70,9 +72,12 @@ do
 	ticks(2, NATURE, 12, {}, { 5570, 24974, 24975, 24976, 24977 }) -- Insect Swarm
 	ticks(3, ARCANE, 12, { hits = true }, { 8921, 8924, 8925, 8926, 8927, 8928, 8929, 9833, 9834, 9835 }) -- Moonfire
 	ticks(1, NATURE, 10, { area = true }, { 16914, 17401, 17402 }) -- Hurricane
-	ticks(3, PHYSICAL, 15, {}, { 414644 }) -- Lacerate
+	-- Lacerate's direct hit has a spell ID of its own (414647), in the frame of
+	-- the cast. A recast adds a stack and keeps the ticks on the first cast's
+	-- grid: 76 of 77 ticks after a recast in two Druids' Combat Log Files.
+	ticks(3, PHYSICAL, 15, { hits = true, stacks = true }, { 414644 }) -- Lacerate
 	ticks(3, PHYSICAL, 18, {}, { 9005, 9823, 9827 }) -- Pounce; its ticks are Pounce Bleed's
-	ticks(3, PHYSICAL, 15, {}, { 1235826, 1235827, 1328616, 1328617 }) -- Lacerate, Forever's ranks (interval untested)
+	ticks(3, PHYSICAL, 15, { hits = true, stacks = true }, { 1235826, 1235827, 1328616, 1328617 }) -- Lacerate, Forever's ranks
 
 	-- Hunter
 	ticks(1, ARCANE, 6, { travels = true, area = true }, { 1510, 14294, 14295 }) -- Volley
