@@ -989,11 +989,12 @@ function Identity.New(saved, class, startedAt)
 	-- Hit, replaced the ticks from since: a refresh ends the old rhythm, and
 	-- the older cast's grid, even before its own first tick fits. A cast with
 	-- no target could be on any unit, and one that travels replaces the rhythm
-	-- when it lands, so neither replaces anything here. But a cast with no
+	-- when it lands, so neither replaces anything here, nor does a recast of a
+	-- spell that stacks, which keeps its grid (see endOf). But a cast with no
 	-- target, made while this unit was hidden, counts as a refresh on it (see
 	-- identity.Cast).
 	local function refreshed(spellID, spell, plate, since, hit)
-		if spell.travels then
+		if spell.travels or spell.stacks then
 			return false
 		end
 		for _, cast in ipairs(casts) do
@@ -1006,11 +1007,46 @@ function Identity.New(saved, class, startedAt)
 		return false
 	end
 
+	-- When the rhythm's duration ends for this Hit. Each recast of a spell that
+	-- stacks, on this unit while its ticks still ran, starts the duration again.
+	-- ends comes from a tick, which can be a little early.
+	local function endOf(spellID, spell, rhythm, plate, hit)
+		local ends = rhythm.ends
+		if spell.stacks then
+			for _, cast in ipairs(casts) do
+				if cast.spellID == spellID and cast.unit == "player" and not cast.missed and cast.plate == plate
+					and cast.time > rhythm.source and cast.time < hit.time and cast.time <= ends + TICK_TOLERANCE then
+					ends = math.max(ends, cast.time + spell.duration)
+				end
+			end
+		end
+		return ends
+	end
+
+	-- Whether the cast only extends ticks that already ran on this unit, of a
+	-- spell that stacks, so that it starts no grid of its own.
+	local function extends(cast, spellID, spell, rhythm, plate)
+		if not spell.stacks then
+			return false
+		end
+		if rhythm and rhythm.last and cast.time <= endOf(spellID, spell, rhythm, plate, cast) + TICK_TOLERANCE then
+			return true
+		end
+		for _, older in ipairs(casts) do
+			if older.spellID == spellID and older.unit == "player" and not older.missed and older.plate == plate
+				and older.time < cast.time and cast.time - older.time <= spell.duration then
+				return true
+			end
+		end
+		return false
+	end
+
 	-- Whether a rhythm can still fit a later tick: it has not run out, its
 	-- channel has not stopped, and no recast has replaced it.
 	local function stillRuns(spellID, spell, rhythm, plate, hit)
 		return rhythm == NO_RHYTHM or not rhythm.last
-			or hit.time <= rhythm.ends + TICK_TOLERANCE and not (rhythm.cast and stoppedBefore(rhythm.cast, hit))
+			or hit.time <= endOf(spellID, spell, rhythm, plate, hit) + TICK_TOLERANCE
+			and not (rhythm.cast and stoppedBefore(rhythm.cast, hit))
 			and not refreshed(spellID, spell, plate, rhythm.source, hit)
 	end
 
@@ -1042,7 +1078,8 @@ function Identity.New(saved, class, startedAt)
 		for _, cast in ipairs(casts) do
 			if cast.spellID == spellID and cast.unit == "player" and not cast.missed
 				and not (rhythm and cast.time <= rhythm.source) and (cast.plate == nil or cast.plate == plate)
-				and not stoppedBefore(cast, hit) and not refreshed(spellID, spell, plate, cast.time, hit) then
+				and not stoppedBefore(cast, hit) and not refreshed(spellID, spell, plate, cast.time, hit)
+				and not extends(cast, spellID, spell, rhythm, plate) then
 				if firstTickFits(hit, spell, cast.time, extra) then
 					found, foundSteps = cast, 1
 				elseif cast.plate and not spell.travels and hit.time - cast.time <= spell.duration + TICK_TOLERANCE then
@@ -1077,7 +1114,8 @@ function Identity.New(saved, class, startedAt)
 		local intervals = rhythm and rhythm.anchor and intervalsAfter(hit, spell, rhythm.anchor)
 		if intervals and stillRuns(spellID, spell, rhythm, plate, hit) then
 			local onGrid = rhythm.anchor + intervals * spell.interval
-			return { source = rhythm.source, cast = rhythm.cast, last = hit.time, ends = rhythm.ends,
+			return { source = rhythm.source, cast = rhythm.cast, last = hit.time,
+				ends = endOf(spellID, spell, rhythm, plate, hit),
 				anchor = onGrid + (hit.time - onGrid) / (rhythm.ticks + 1), ticks = rhythm.ticks + 1 }
 		end
 	end

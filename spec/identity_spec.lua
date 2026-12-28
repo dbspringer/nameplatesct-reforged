@@ -1257,6 +1257,14 @@ describe("Spell Identity", function()
 			assert.are.equal(SHADOW_BOLT, of(identity, 1.5, "direct", SHADOW))
 		end)
 
+		it("gives a Druid's Lacerate both its direct hit and its ticks", function()
+			local LACERATE = 1328617
+			local identity = Identity.New({}, "DRUID")
+			cast(identity, 0, LACERATE)
+			assert.are.same({ LACERATE, LACERATE },
+				{ of(identity, 0, "direct", PHYSICAL), of(identity, 3.03, "tick", PHYSICAL) })
+		end)
+
 		it("lets a DoT that only ticks compete for a miss at its cast, as its application can miss", function()
 			local identity = Identity.New({})
 			cast(identity, 1, SHADOW_BOLT)
@@ -1708,6 +1716,59 @@ describe("Spell Identity", function()
 				local late = of(identity, 7.17, "tick", SHADOW)
 				-- The old rhythm (3, 6, 9) is gone; the refresh is due at 10.
 				assert.are.same({ nil, AGONY, CORRUPTION }, { late, of(identity, 9, "tick", SHADOW), of(identity, 10, "tick", SHADOW) })
+			end)
+
+			it("keeps a stacking DoT on its first cast's grid, for as long as its recasts extend it", function()
+				local LACERATE, RAKE = 1328617, 1822
+				local identity = Identity.New({}, "DRUID")
+				castOn(identity, 0, LACERATE)
+				castOn(identity, 1.6, LACERATE)
+				local first = of(identity, 3, "tick", PHYSICAL)
+				castOn(identity, 4.5, LACERATE)
+				local spells = { first }
+				for time = 6, 12, 3 do
+					spells[#spells + 1] = of(identity, time, "tick", PHYSICAL)
+				end
+				castOn(identity, 13.5, LACERATE)
+				-- The recast at 13.5 extends it from 19.5 to 28.5.
+				for time = 15, 27, 3 do
+					spells[#spells + 1] = of(identity, time, "tick", PHYSICAL)
+				end
+				assert.are.same({ LACERATE, LACERATE, LACERATE, LACERATE, LACERATE, LACERATE, LACERATE, LACERATE, LACERATE },
+					spells)
+				assert.is_nil(of(identity, 30, "tick", PHYSICAL))
+				-- A refresh still moves a DoT that does not stack.
+				castOn(identity, 40, RAKE)
+				of(identity, 43, "tick", PHYSICAL)
+				castOn(identity, 44.5, RAKE)
+				assert.are.same({ nil, RAKE }, { of(identity, 46, "tick", PHYSICAL), of(identity, 47.5, "tick", PHYSICAL) })
+			end)
+
+			it("starts no second grid from a stacking DoT's recast, before or after its first tick", function()
+				local LACERATE, RAKE = 1328617, 1822
+				local identity = Identity.New({}, "DRUID")
+				castOn(identity, 0, LACERATE)
+				castOn(identity, 1.5, LACERATE)
+				castOn(identity, 1.6, RAKE)
+				-- Rake is due at 4.6, near the recast's grid (4.5), and at 10.6,
+				-- near the grid of the recast at 7.5.
+				local first = of(identity, 4.6, "tick", PHYSICAL)
+				of(identity, 6, "tick", PHYSICAL)
+				castOn(identity, 7.5, LACERATE)
+				assert.are.same({ RAKE, RAKE, LACERATE }, { first, of(identity, 10.6, "tick", PHYSICAL),
+					of(identity, 12, "tick", PHYSICAL) })
+			end)
+
+			it("extends a stacking DoT by a recast just before it ends, also when its first tick came early", function()
+				local LACERATE = 1328617
+				local identity = Identity.New({}, "DRUID")
+				castOn(identity, 0, LACERATE)
+				for time = 2.92, 14.92, 3 do
+					of(identity, time, "tick", PHYSICAL)
+				end
+				castOn(identity, 14.96, LACERATE)
+				-- On the first cast's grid, and 0.11 s off the recast's.
+				assert.are.equal(LACERATE, of(identity, 17.85, "tick", PHYSICAL))
 			end)
 
 			it("starts no rhythm from a cast that a later refresh replaced", function()
