@@ -1009,17 +1009,36 @@ function Identity.New(saved, class, startedAt)
 
 	-- When the rhythm's duration ends for this Hit. Each recast of a spell that
 	-- stacks, on this unit while its ticks still ran, starts the duration again.
+	-- ends comes from a tick, which can be a little early.
 	local function endOf(spellID, spell, rhythm, plate, hit)
 		local ends = rhythm.ends
 		if spell.stacks then
 			for _, cast in ipairs(casts) do
 				if cast.spellID == spellID and cast.unit == "player" and not cast.missed and cast.plate == plate
-					and cast.time > rhythm.source and cast.time < hit.time and cast.time <= ends then
+					and cast.time > rhythm.source and cast.time < hit.time and cast.time <= ends + TICK_TOLERANCE then
 					ends = math.max(ends, cast.time + spell.duration)
 				end
 			end
 		end
 		return ends
+	end
+
+	-- Whether the cast only extends ticks that already ran on this unit, of a
+	-- spell that stacks, so that it starts no grid of its own.
+	local function extends(cast, spellID, spell, rhythm, plate)
+		if not spell.stacks then
+			return false
+		end
+		if rhythm and rhythm.last and cast.time <= endOf(spellID, spell, rhythm, plate, cast) + TICK_TOLERANCE then
+			return true
+		end
+		for _, older in ipairs(casts) do
+			if older.spellID == spellID and older.unit == "player" and not older.missed and older.plate == plate
+				and older.time < cast.time and cast.time - older.time <= spell.duration then
+				return true
+			end
+		end
+		return false
 	end
 
 	-- Whether a rhythm can still fit a later tick: it has not run out, its
@@ -1059,7 +1078,8 @@ function Identity.New(saved, class, startedAt)
 		for _, cast in ipairs(casts) do
 			if cast.spellID == spellID and cast.unit == "player" and not cast.missed
 				and not (rhythm and cast.time <= rhythm.source) and (cast.plate == nil or cast.plate == plate)
-				and not stoppedBefore(cast, hit) and not refreshed(spellID, spell, plate, cast.time, hit) then
+				and not stoppedBefore(cast, hit) and not refreshed(spellID, spell, plate, cast.time, hit)
+				and not extends(cast, spellID, spell, rhythm, plate) then
 				if firstTickFits(hit, spell, cast.time, extra) then
 					found, foundSteps = cast, 1
 				elseif cast.plate and not spell.travels and hit.time - cast.time <= spell.duration + TICK_TOLERANCE then

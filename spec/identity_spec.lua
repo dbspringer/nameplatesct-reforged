@@ -1744,6 +1744,33 @@ describe("Spell Identity", function()
 				assert.are.same({ nil, RAKE }, { of(identity, 46, "tick", PHYSICAL), of(identity, 47.5, "tick", PHYSICAL) })
 			end)
 
+			it("starts no second grid from a stacking DoT's recast, before or after its first tick", function()
+				local LACERATE, RAKE = 1328617, 1822
+				local identity = Identity.New({}, "DRUID")
+				castOn(identity, 0, LACERATE)
+				castOn(identity, 1.5, LACERATE)
+				castOn(identity, 1.6, RAKE)
+				-- Rake is due at 4.6, near the recast's grid (4.5), and at 10.6,
+				-- near the grid of the recast at 7.5.
+				local first = of(identity, 4.6, "tick", PHYSICAL)
+				of(identity, 6, "tick", PHYSICAL)
+				castOn(identity, 7.5, LACERATE)
+				assert.are.same({ RAKE, RAKE, LACERATE }, { first, of(identity, 10.6, "tick", PHYSICAL),
+					of(identity, 12, "tick", PHYSICAL) })
+			end)
+
+			it("extends a stacking DoT by a recast just before it ends, also when its first tick came early", function()
+				local LACERATE = 1328617
+				local identity = Identity.New({}, "DRUID")
+				castOn(identity, 0, LACERATE)
+				for time = 2.92, 14.92, 3 do
+					of(identity, time, "tick", PHYSICAL)
+				end
+				castOn(identity, 14.96, LACERATE)
+				-- On the first cast's grid, and 0.11 s off the recast's.
+				assert.are.equal(LACERATE, of(identity, 17.85, "tick", PHYSICAL))
+			end)
+
 			it("starts no rhythm from a cast that a later refresh replaced", function()
 				local identity = Identity.New({})
 				castOn(identity, 0, CORRUPTION)
