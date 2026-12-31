@@ -644,14 +644,13 @@ function Identity.New(saved, class, startedAt)
 	clean(saved)
 	-- Recent casts of the player and the pet: { time, spellID, unit, used,
 	-- hitFrom, hitTo, hitUnits, units, missed, secret, lastTick, stopped,
-	-- plate, hidden, unitKnown }. hitFrom and hitTo are the earliest and latest
+	-- plate, hidden }. hitFrom and hitTo are the earliest and latest
 	-- Hits that took the cast, hitUnits counts them by plate, and units counts
 	-- the plates, for a multi-hit spell. A cast whose spell ID is secret
 	-- still competes, but never wins. lastTick is an area spell's last tick
 	-- on any unit, stopped when its channel stopped, and plate the key of
 	-- the player's target when it started (see plateOf), or nil. hidden is the
-	-- keys of the units that were hidden at a cast with no plate, and
-	-- unitKnown says that plate is a unit key, so its unit is no other one.
+	-- keys of the units that were hidden at a cast with no plate.
 	local casts = {}
 	-- The player's casts of spells that tick, of RIVAL_ONLY spells, and of
 	-- secret spells, kept while their DoT can run, longer than casts: what
@@ -1268,24 +1267,6 @@ function Identity.New(saved, class, startedAt)
 		return false
 	end
 
-	-- Whether a DoT of this school that none of the spells in fits can still
-	-- run from a cast on a plate life that hid, whose unit's GUID is secret,
-	-- or on no known one: such a unit can be back on another plate life,
-	-- which has none of the old one's Tick Rhythms, so its ticks there fit no
-	-- spell. A unit whose GUID is public keeps its key when it shows
-	-- again, so a cast on such a unit is never on another unit's tick.
-	local function hiddenDotRuns(hit, school, fits, plate)
-		for _, cast in ipairs(dotCasts) do
-			local spell = cast.spellID and ns.TickSpells[cast.spellID]
-			if spell and not spell.area and spell.school == school and not cast.missed and not fits[cast.spellID]
-				and (not cast.plate or cast.plate ~= plate and cast.plate.hid and not cast.unitKnown)
-				and hit.time - cast.time <= spell.duration + TICK_TOLERANCE then
-				return true
-			end
-		end
-		return false
-	end
-
 	-- Whether a RIVAL_ONLY spell's tick, from a cast on any unit as in
 	-- rivalDue, is due at this Hit.
 	local function rivalOnlyDue(hit, school)
@@ -1414,10 +1395,11 @@ function Identity.New(saved, class, startedAt)
 		-- its Possible Spells, but only when it can be no other spell's: its
 		-- school is public, no tick of a spell that the tick table leaves out
 		-- is due, at least as many spells fit as ticks came, and no DoT can run
-		-- unseen, from a cast whose spell ID is secret, from before Identity
-		-- started (as before a /reload), or on a unit that hid.
+		-- unseen, from a cast whose spell ID is secret or from before Identity
+		-- started (as before a /reload). A DoT on a unit that hid and is back
+		-- under a secret GUID can still be missing (ADR 0004).
 		if not school or rivalOnly or fits < (together or 1) or secretDotRuns(hit)
-			or hit.time - startedAt <= LONGEST_DOT + TICK_TOLERANCE or hiddenDotRuns(hit, school, moved, plate) then
+			or hit.time - startedAt <= LONGEST_DOT + TICK_TOLERANCE then
 			return nil, nil, fits
 		end
 		local spellIDs = {}
@@ -1502,8 +1484,7 @@ function Identity.New(saved, class, startedAt)
 		end
 		local cast = { time = record.time, entry = record.entry, spellID = not secret and record.spellID or nil,
 			unit = record.unit,
-			secret = secret or nil, plate = keyOfLife(record.startTargetLife),
-			unitKnown = record.startTargetLife and record.startTargetLife.unitKey ~= nil or nil }
+			secret = secret or nil, plate = keyOfLife(record.startTargetLife) }
 		casts[#casts + 1] = cast
 		-- A cast whose spell ID is secret can be Flamestrike's.
 		if record.unit == "player" and (secret or ns.FlamestrikeSpells[cast.spellID]) then

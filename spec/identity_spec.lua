@@ -2709,44 +2709,18 @@ describe("Spell Identity", function()
 				lineEntry(101, "direct"), hitEntry(101, "nameplate1", SHADOW) }))
 		end)
 
-		-- Codex review: a Nameplate that hides and shows again starts a new
-		-- plate life, which has none of the old one's Tick Rhythms, so a DoT
-		-- cast before the hide ticks there unseen.
-		-- The same for a cast with no known plate life, as its SENT's cast GUID
-		-- was secret.
-		it("gives none to the ticks of a frame while a DoT cast on a plate life that hid, or on none known, can run",
-			function()
-				local sent = { 105, "UNIT_SPELLCAST_SENT", "player", "<secret>", "Cast-105-" .. CORRUPTION, CORRUPTION,
-					target = "nameplate1" }
-				for _, withSent in ipairs({ true, false }) do
-					local entries = { { 100, "NAME_PLATE_UNIT_ADDED", "nameplate1" } }
-					for _, group in ipairs({ { withSent and sent or nil }, { targetedCast(105, CORRUPTION) }, { ticks(108) },
-						{ ticks(111) }, { { 111.5, "NAME_PLATE_UNIT_REMOVED", "nameplate1" }, { 112, "NAME_PLATE_UNIT_ADDED", "nameplate1" },
-						targetedCast(117.0625, SIPHON_LIFE), targetedCast(118, AGONY) }, { ticks(120, 2) } }) do
-						for _, entry in ipairs(group) do
-							entries[#entries + 1] = entry
-						end
-					end
-					assert.are.same({ CORRUPTION, CORRUPTION, "none", "none" }, shown(entries), tostring(withSent))
-				end
-			end)
-
-		-- A unit whose GUID is public keeps its key when it shows again, so a
-		-- hidden one is not the unit of this tick, and its DoT cannot tick here.
-		-- A secret GUID tells nothing, so the tick's unit can be that unit.
-		it("gives a Tick Tie its spells while a DoT runs on a hidden unit, but only when that unit's GUID is public",
-			function()
-				for guid, want in pairs({ ["Creature-2"] = { CORRUPTION, AGONY }, ["<secret>"] = "none" }) do
-					local castGUID = "Cast-100.5-" .. SIPHON_LIFE
-					assert.are.same({ want }, shown({
-						{ 100, "NAME_PLATE_UNIT_ADDED", "nameplate1", guid = "Creature-1" },
-						{ 100, "NAME_PLATE_UNIT_ADDED", "nameplate2", guid = guid },
-						{ 100.5, "UNIT_SPELLCAST_SENT", "player", "<secret>", castGUID, SIPHON_LIFE, target = "nameplate2" },
-						{ 100.5, "UNIT_SPELLCAST_SUCCEEDED", "player", castGUID, SIPHON_LIFE, "<nil>", target = "nameplate2" },
-						{ 100.75, "NAME_PLATE_UNIT_REMOVED", "nameplate2", guid = guid },
-						targetedCast(102, AGONY), targetedCast(101, CORRUPTION), ticks(104) }), guid)
-				end
-			end)
+		-- In a dungeon every GUID is secret, so nothing tells whether a hidden
+		-- mob with a DoT is this tick's. It seldom is, and mobs die all the time.
+		it("gives a Tick Tie its spells while a DoT can run on a hidden unit whose GUID is secret", function()
+			local castGUID = "Cast-100.5-" .. SIPHON_LIFE
+			assert.are.same({ { CORRUPTION, AGONY } }, shown({
+				{ 100, "NAME_PLATE_UNIT_ADDED", "nameplate1", guid = "<secret>" },
+				{ 100, "NAME_PLATE_UNIT_ADDED", "nameplate2", guid = "<secret>" },
+				{ 100.5, "UNIT_SPELLCAST_SENT", "player", "<secret>", castGUID, SIPHON_LIFE, target = "nameplate2" },
+				{ 100.5, "UNIT_SPELLCAST_SUCCEEDED", "player", castGUID, SIPHON_LIFE, "<nil>", target = "nameplate2" },
+				{ 100.75, "NAME_PLATE_UNIT_REMOVED", "nameplate2", guid = "<secret>" },
+				targetedCast(102, AGONY), targetedCast(101, CORRUPTION), ticks(104) }))
+		end)
 
 		-- A cast whose spell ID is secret can be a DoT that fits too.
 		it("gives none to a Tick Tie while a cast with a secret spell ID can run", function()
