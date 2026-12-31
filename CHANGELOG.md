@@ -1,5 +1,9 @@
 # Changelog
 
+## 25
+
+- With Wrack on a mob, more of your Corruption, Siphon Life, and Bane of Agony ticks now show their icon. Wrack makes them tick twice as fast, so more ticks can be from two spells at once, and those show no icon, or possible icons. That includes some of Wrack's own ticks.
+
 ## 24
 
 - Numbers from Thorns, Retribution Aura, and Fire Shield now show their icon, on you and on your pet, whoever cast it. A resisted one has no icon, and an item's damage shield can show one of these icons. If your spell filter lists `unknown` to hide these numbers, add their names to the list too.

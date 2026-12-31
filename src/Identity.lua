@@ -150,11 +150,13 @@ local function stoppedBefore(cast, hit)
 end
 
 -- How many whole intervals, one or more, a tick comes after from, or nil when
--- it comes more than tolerance (by default TICK_TOLERANCE) off them.
-local function intervalsAfter(hit, spell, from, tolerance)
+-- it comes more than tolerance (by default TICK_TOLERANCE) off them. A
+-- quickened DoT also ticks half-way, so its count can end in a half.
+local function intervalsAfter(hit, spell, from, tolerance, quickened)
 	local since = hit.time - from
-	local steps = math.floor(since / spell.interval + 0.5)
-	if steps >= 1 and math.abs(since - steps * spell.interval) <= (tolerance or TICK_TOLERANCE) then
+	local step = quickened and 0.5 or 1
+	local steps = math.floor(since / (spell.interval * step) + 0.5) * step
+	if steps >= step and math.abs(since - steps * spell.interval) <= (tolerance or TICK_TOLERANCE) then
 		return steps
 	end
 end
@@ -1013,6 +1015,21 @@ function Identity.New(saved, class, startedAt)
 		return known and (not school or known == school) and spellID or nil, nil, found.unit == "pet"
 	end
 
+	-- Whether a channel of the player's that quickens DoTs of its school (Wrack)
+	-- runs on this unit at this Hit, so that this spell also ticks half-way
+	-- between its ticks. Its normal ticks do not move.
+	local function isQuickened(hit, spell, plate)
+		for _, cast in ipairs(casts) do
+			local channel = cast.spellID and ns.TickSpells[cast.spellID]
+			if channel and channel.quickens and channel ~= spell and channel.school == spell.school
+				and cast.unit == "player" and not cast.missed and cast.plate == plate and cast.time <= hit.time
+				and hit.time - cast.time <= channel.duration + TICK_TOLERANCE and not stoppedBefore(cast, hit) then
+				return true
+			end
+		end
+		return false
+	end
+
 	-- Whether a cast of the spell on this unit after since, and before this
 	-- Hit, replaced the ticks from since: a refresh ends the old rhythm, and
 	-- the older cast's grid, even before its own first tick fits. A cast with
@@ -1102,6 +1119,7 @@ function Identity.New(saved, class, startedAt)
 			return nil
 		end
 		local extra = spell.travels and DIRECT_WINDOW or 0
+		local quickened = isQuickened(hit, spell, plate)
 		local found, foundSteps
 		for _, cast in ipairs(casts) do
 			if cast.spellID == spellID and cast.unit == "player" and not cast.missed
@@ -1111,7 +1129,7 @@ function Identity.New(saved, class, startedAt)
 				if firstTickFits(hit, spell, cast.time, extra) then
 					found, foundSteps = cast, 1
 				elseif cast.plate and not spell.travels and hit.time - cast.time <= spell.duration + TICK_TOLERANCE then
-					local steps = intervalsAfter(hit, spell, cast.time)
+					local steps = intervalsAfter(hit, spell, cast.time, nil, quickened)
 					if steps then
 						found, foundSteps = cast, steps
 					end
@@ -1130,21 +1148,23 @@ function Identity.New(saved, class, startedAt)
 	-- The anchor is the mean of the rhythm's ticks, each moved by whole
 	-- intervals onto the last one. A tick comes a little early or late around
 	-- a grid that does not drift, so a late tick and an early one after it can
-	-- be more than TICK_TOLERANCE apart though each is near the grid. Of 707
+	-- be more than TICK_TOLERANCE apart though each is near the grid. A half-way
+	-- tick of a quickened DoT moves the anchor onto the tick before it, so that
+	-- whole intervals still fit once the DoT is no longer quickened. Of 707
 	-- labelled ticks after a rhythm's first in the checked Traces, 28 came
 	-- more than 0.1 s off the last tick, and 18 off the mean.
 	local function rhythmOf(hit, spellID, spell, rhythm, plate)
 		local source, steps, cast = rhythmSource(hit, spellID, spell, rhythm, plate)
 		if source then
-			return { source = source, cast = cast, last = hit.time, anchor = hit.time, ticks = 1,
-				ends = hit.time - steps * spell.interval + spell.duration }
+			return { source = source, cast = cast, last = hit.time, anchor = hit.time - steps % 1 * spell.interval,
+				ticks = 1, ends = hit.time - steps * spell.interval + spell.duration }
 		end
-		local intervals = rhythm and rhythm.anchor and intervalsAfter(hit, spell, rhythm.anchor)
+		local intervals = rhythm and rhythm.anchor and intervalsAfter(hit, spell, rhythm.anchor, nil, isQuickened(hit, spell, plate))
 		if intervals and stillRuns(spellID, spell, rhythm, plate, hit) then
 			local onGrid = rhythm.anchor + intervals * spell.interval
 			return { source = rhythm.source, cast = rhythm.cast, last = hit.time,
 				ends = endOf(spellID, spell, rhythm, plate, hit),
-				anchor = onGrid + (hit.time - onGrid) / (rhythm.ticks + 1), ticks = rhythm.ticks + 1 }
+				anchor = onGrid + (hit.time - onGrid) / (rhythm.ticks + 1) - intervals % 1 * spell.interval, ticks = rhythm.ticks + 1 }
 		end
 	end
 
@@ -1154,7 +1174,7 @@ function Identity.New(saved, class, startedAt)
 	-- or from a cast that no rhythm holds, while its DoT can run: its tick can
 	-- kill the mob, which stops the channel in the same frame, and come a
 	-- little off time.
-	local function rivalDue(hit, school, plateRhythms, channelID)
+	local function rivalDue(hit, school, plateRhythms, channelID, plate)
 		local function rival(spellID)
 			local spell = ns.TickSpells[spellID] or RIVAL_ONLY[spellID]
 			return spellID ~= channelID and spell and not spell.area and (not school or spell.school == school) and spell
@@ -1164,7 +1184,7 @@ function Identity.New(saved, class, startedAt)
 		local window = STOP_RIVAL + 1e-6
 		local function due(spell, from, extra)
 			return hit.time - from <= spell.duration + window
-				and (firstTickFits(hit, spell, from, extra, window) or intervalsAfter(hit, spell, from, window) ~= nil)
+				and (firstTickFits(hit, spell, from, extra, window) or intervalsAfter(hit, spell, from, window, isQuickened(hit, spell, plate)) ~= nil)
 		end
 		for spellID, candidates in pairs(plateRhythms) do
 			local spell = rival(spellID)
@@ -1199,7 +1219,7 @@ function Identity.New(saved, class, startedAt)
 	-- (warlock-rfk). Any of the channel's rhythms counts, as its last tick can
 	-- have been a Tick Tie. The stop is known in time, as Flow takes a frame's
 	-- casts before Pairing decides that frame's Hits.
-	local function stopTickOf(hit, school, plateRhythms)
+	local function stopTickOf(hit, school, plateRhythms, plate)
 		-- A DoT cast before Identity started, as before a /reload or a Trace's
 		-- start, is in no list, so rivalDue cannot see it until it has run out
 		-- (warlock-drain-life replayed from entry 3919).
@@ -1212,7 +1232,7 @@ function Identity.New(saved, class, startedAt)
 				local cast = rhythm.cast
 				if spell and not spell.area and (not school or spell.school == school) and cast and cast.stopped == hit.time
 					and rhythm.last and hit.time > rhythm.last and hit.time - rhythm.last < spell.interval
-					and not rivalDue(hit, school, plateRhythms, spellID) then
+					and not rivalDue(hit, school, plateRhythms, spellID, plate) then
 					return spellID, rhythm
 				end
 			end
@@ -1286,7 +1306,7 @@ function Identity.New(saved, class, startedAt)
 	local function ofTick(hit, school, together, sure, plate)
 		local plateRhythms = rhythms[plate] or {}
 		rhythms[plate] = plateRhythms
-		local stopSpell, stopRhythm = stopTickOf(hit, school, plateRhythms)
+		local stopSpell, stopRhythm = stopTickOf(hit, school, plateRhythms, plate)
 		-- For each spell that fits, the rhythms that this tick continues.
 		local tried, moved, fits, found = {}, {}, 0, nil
 		local function try(spellID)

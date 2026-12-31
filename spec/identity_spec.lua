@@ -1773,6 +1773,65 @@ describe("Spell Identity", function()
 				assert.are.same({ nil, DRAIN_LIFE, DRAIN_LIFE }, { late, of(identity, 2, "tick", SHADOW), of(identity, 3, "tick", SHADOW) })
 			end)
 
+			-- Wrack adds a tick half-way between a DoT's ticks, and moves none.
+			describe("while Wrack runs", function()
+				local WRACK = 1316697
+
+				it("gives the half-way ticks their spell, and the ticks after Wrack stops", function()
+					local identity = Identity.New({})
+					castOn(identity, 0, CORRUPTION)
+					local spells = { of(identity, 3, "tick", SHADOW) }
+					castOn(identity, 3.2, WRACK)
+					spells[2] = of(identity, 4.5, "tick", SHADOW)
+					spells[3] = of(identity, 6, "tick", SHADOW)
+					spells[4] = of(identity, 7.5, "tick", SHADOW)
+					cast(identity, 7.8, WRACK, "player", "CHANNEL_STOP")
+					spells[5] = of(identity, 9, "tick", SHADOW)
+					assert.are.same({ CORRUPTION, CORRUPTION, CORRUPTION, CORRUPTION, CORRUPTION }, spells)
+				end)
+
+				it("gives a first tick half an interval after the cast its spell, and the next normal tick", function()
+					local identity = Identity.New({})
+					castOn(identity, 0, WRACK)
+					castOn(identity, 1.3, CORRUPTION)
+					local first = of(identity, 2.8, "tick", SHADOW)
+					cast(identity, 3.5, WRACK, "player", "CHANNEL_STOP")
+					assert.are.same({ CORRUPTION, CORRUPTION }, { first, (of(identity, 4.3, "tick", SHADOW)) })
+				end)
+
+				it("fits no half-way tick after Wrack stops", function()
+					local identity = Identity.New({})
+					castOn(identity, 0, CORRUPTION)
+					castOn(identity, 1.5, WRACK)
+					cast(identity, 4, WRACK, "player", "CHANNEL_STOP")
+					assert.are.same({ CORRUPTION, nil, CORRUPTION }, { of(identity, 3, "tick", SHADOW),
+						of(identity, 4.5, "tick", SHADOW), (of(identity, 6, "tick", SHADOW)) })
+				end)
+
+				it("fits no half-way tick on another unit", function()
+					local identity = Identity.New({})
+					castOn(identity, 0, CORRUPTION)
+					identity.Cast({ kind = "cast", stage = "SUCCEEDED", time = 1, spellID = WRACK, unit = "player",
+						startTargetLife = "nameplate2" })
+					assert.is_nil((of(identity, 1.5, "tick", SHADOW)))
+				end)
+
+				it("fits no half-way tick to a DoT of another school", function()
+					local identity = Identity.New({})
+					castOn(identity, 0, IMMOLATE)
+					castOn(identity, 1, WRACK)
+					assert.are.same({ nil, IMMOLATE }, { of(identity, 1.5, "tick", FIRE), (of(identity, 3, "tick", FIRE)) })
+				end)
+
+				it("gives no spell to a tick that is half-way for one DoT and due for another", function()
+					local identity = Identity.New({})
+					castOn(identity, 0, CORRUPTION)
+					castOn(identity, 1.5, SIPHON_LIFE)
+					castOn(identity, 1.7, WRACK)
+					assert.is_nil((of(identity, 3, "tick", SHADOW)))
+				end)
+			end)
+
 			-- warlock-rfk and warlock-bfd-group: a cast on one mob fitted the
 			-- ticks of the same spell on another.
 			it("gives a tick on another Nameplate none", function()
