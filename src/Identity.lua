@@ -1015,15 +1015,22 @@ function Identity.New(saved, class, startedAt)
 		return known and (not school or known == school) and spellID or nil, nil, found.unit == "pet"
 	end
 
-	-- Whether a channel of the player's that quickens DoTs of its school (Wrack)
-	-- runs on this unit at this Hit, so that this spell also ticks half-way
-	-- between its ticks. Its normal ticks do not move.
-	local function isQuickened(hit, spell, plate)
+	-- Whether this spell can tick half-way between its ticks on this unit at
+	-- this Hit: a channel of the player's that quickens DoTs of its school
+	-- (Wrack) runs there, or on no known unit. The normal ticks do not move.
+	-- last is the spell's last tick, if known: a tick just after it is not
+	-- another one of the spell's, but can be the channel's own last tick, which
+	-- comes with its stop.
+	local function isQuickened(hit, spell, plate, last)
+		if last and hit.time - last < spell.interval / 4 then
+			return false
+		end
 		for _, cast in ipairs(casts) do
 			local channel = cast.spellID and ns.TickSpells[cast.spellID]
 			if channel and channel.quickens and channel ~= spell and channel.school == spell.school
-				and cast.unit == "player" and not cast.missed and cast.plate == plate and cast.time <= hit.time
-				and hit.time - cast.time <= channel.duration + TICK_TOLERANCE and not stoppedBefore(cast, hit) then
+				and cast.unit == "player" and not cast.missed and (cast.plate == nil or cast.plate == plate)
+				and cast.time <= hit.time and hit.time - cast.time <= channel.duration + TICK_TOLERANCE
+				and not (cast.stopped and hit.time > cast.stopped) then
 				return true
 			end
 		end
@@ -1159,12 +1166,14 @@ function Identity.New(saved, class, startedAt)
 			return { source = source, cast = cast, last = hit.time, anchor = hit.time - steps % 1 * spell.interval,
 				ticks = 1, ends = hit.time - steps * spell.interval + spell.duration }
 		end
-		local intervals = rhythm and rhythm.anchor and intervalsAfter(hit, spell, rhythm.anchor, nil, isQuickened(hit, spell, plate))
+		local intervals = rhythm and rhythm.anchor
+			and intervalsAfter(hit, spell, rhythm.anchor, nil, isQuickened(hit, spell, plate, rhythm.last))
 		if intervals and stillRuns(spellID, spell, rhythm, plate, hit) then
 			local onGrid = rhythm.anchor + intervals * spell.interval
 			return { source = rhythm.source, cast = rhythm.cast, last = hit.time,
 				ends = endOf(spellID, spell, rhythm, plate, hit),
-				anchor = onGrid + (hit.time - onGrid) / (rhythm.ticks + 1) - intervals % 1 * spell.interval, ticks = rhythm.ticks + 1 }
+				anchor = onGrid + (hit.time - onGrid) / (rhythm.ticks + 1) - intervals % 1 * spell.interval,
+				ticks = rhythm.ticks + 1 }
 		end
 	end
 
@@ -1182,17 +1191,21 @@ function Identity.New(saved, class, startedAt)
 		-- GetTime() is large, so a difference exactly STOP_RIVAL away can come
 		-- out a hair over it: the window gets a little slack.
 		local window = STOP_RIVAL + 1e-6
-		local function due(spell, from, extra)
+		local function due(spell, from, extra, quickened)
 			return hit.time - from <= spell.duration + window
-				and (firstTickFits(hit, spell, from, extra, window) or intervalsAfter(hit, spell, from, window, isQuickened(hit, spell, plate)) ~= nil)
+				and (firstTickFits(hit, spell, from, extra, window)
+					or intervalsAfter(hit, spell, from, window, quickened) ~= nil)
 		end
 		for spellID, candidates in pairs(plateRhythms) do
 			local spell = rival(spellID)
 			for _, rhythm in ipairs(spell and candidates or {}) do
-				if rhythm ~= NO_RHYTHM and not (rhythm.cast and stoppedBefore(rhythm.cast, hit))
-					and (rhythm.last and hit.time <= rhythm.ends + window and (due(spell, rhythm.anchor, 0) or due(spell, rhythm.last, 0))
-						or due(spell, rhythm.source, 0)) then
-					return true
+				if rhythm ~= NO_RHYTHM and not (rhythm.cast and stoppedBefore(rhythm.cast, hit)) then
+					local quickened = isQuickened(hit, spell, plate, rhythm.last)
+					if rhythm.last and hit.time <= rhythm.ends + window
+						and (due(spell, rhythm.anchor, 0, quickened) or due(spell, rhythm.last, 0, quickened))
+						or due(spell, rhythm.source, 0, quickened) then
+						return true
+					end
 				end
 			end
 		end
@@ -1202,9 +1215,14 @@ function Identity.New(saved, class, startedAt)
 			end
 			-- On any unit: a mob whose GUID is secret gets a new key when its
 			-- Nameplate shows again, so a cast's plate need not be its tick's.
+			-- Half-way ticks count only for a cast on the channel's own unit, and
+			-- not for a RIVAL_ONLY spell, which ticks once.
 			local spell = not cast.secret and not cast.missed and rival(cast.spellID)
+			local list = plateRhythms[cast.spellID]
+			local quickened = spell and cast.plate == plate and ns.TickSpells[cast.spellID] ~= nil
+				and isQuickened(hit, spell, plate, list and #list == 1 and list[1].last)
 			if spell and not stoppedBefore(cast, hit)
-				and due(spell, cast.time, spell.travels and DIRECT_WINDOW or 0) then
+				and due(spell, cast.time, spell.travels and DIRECT_WINDOW or 0, quickened) then
 				return true
 			end
 		end
