@@ -95,6 +95,25 @@ describe("Events, with no recording on", function()
 		assert.are.equal("CRITICAL", shown[1].hit.descriptor)
 	end)
 
+	it("shows a swing's Hit on the player's target, and none on another mob", function()
+		_G.Blizzard_CombatLog_Filters = fixedFilters()
+		finally(function() _G.Blizzard_CombatLog_Filters = nil end)
+		local colour = ns.LineKind.EventColours().SWING_DAMAGE
+		local shown = start()
+		fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+		fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
+		now = 2
+		fire("PLAYER_SWING", 2.45, 0)
+		fire("COMBAT_LOG_MESSAGE", "|Ky1|k", colour.r, colour.g, colour.b, 0)
+		now = 2.4
+		fire("UNIT_COMBAT", "nameplate2", "WOUND", "", "<secret>", 1)
+		now = 2.45
+		fire("UNIT_COMBAT", "nameplate1", "WOUND", "", "<secret>", 1)
+		finish()
+		assert.are.equal(1, #shown)
+		assert.are.equal("nameplate1", shown[1].hit.unit)
+	end)
+
 	it("shows a wand's Hit 0.283 s after its shot line, on the shot's target", function()
 		_G.Blizzard_CombatLog_Filters = fixedFilters()
 		local shown = start()

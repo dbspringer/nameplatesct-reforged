@@ -237,19 +237,39 @@ local function reportOf(hit)
 	return hit.action == "HEAL" and "heal" or "miss"
 end
 
+-- Whether the Hit is surely on another mob than the player's target at the
+-- line. The player's swing lands on their target: of 81 Hits Labelled as one
+-- in six Traces, 79 were on it, and for 2 the target was not known. A Weapon
+-- Proc hits its swing's target (2044 of the 2046 Windfury hits, of all players,
+-- with a swing just before them in the Combat Log Files). Unknown counts as
+-- no: a line with no targetLife, a Hit with no Nameplate, and a Nameplate that
+-- showed after the target's hid, which can be the target again when a GUID is
+-- secret.
+local function isOffTarget(hit, line)
+	local target, life = line.targetLife, hit.life
+	if not target or not life or life == target then
+		return false
+	end
+	if target.unitKey and life.unitKey then
+		return life.unitKey ~= target.unitKey
+	end
+	return not (target.hidAt and life.shownAt and life.shownAt >= target.hidAt)
+end
+
 -- Whether a Log Line can be the Hit's by its Line Kind: a line reports the
 -- same sort of Hit, and a melee line only a physical Hit on an enemy, as the
 -- player and the pet never swing at themselves. A mob's swing at either can
 -- come in the frame of their own swing's line, whose Hit comes one Swing
--- Delay later. A line whose colour tells nothing (see LineKind.Of) can be any
--- Hit's.
+-- Delay later. The player's melee line is only for a Hit on their target. A
+-- line whose colour tells nothing (see LineKind.Of) can be any Hit's.
 local function suits(hit, line)
 	local lineKind = line.lineKind
 	if not lineKind then
 		return true
 	end
 	return ns.LineKind.Reports(lineKind) == reportOf(hit)
-		and (not ns.LineKind.IsMelee(lineKind) or (isPhysical(hit) and not OWN_UNITS[hit.unit]))
+		and (not ns.LineKind.IsMelee(lineKind) or (isPhysical(hit) and not OWN_UNITS[hit.unit]
+			and not isOffTarget(hit, line)))
 end
 
 -- How long a line of this kind can wait for its Hit, apart from a melee line.
@@ -275,7 +295,7 @@ local function fits(hit, line, isShotTarget, atSwingDelay)
 	if age >= 0 and age <= SHOT_WINDOW and isShotLine(line) and isShotTarget(hit) then
 		return "short"
 	end
-	if line.mayBeProc and age >= 0 and age <= PROC_TO and isPhysical(hit) then
+	if line.mayBeProc and age >= 0 and age <= PROC_TO and isPhysical(hit) and not isOffTarget(hit, line) then
 		return "melee"
 	end
 	if age >= MELEE_FROM and age <= meleeTo(line) and isPhysical(hit)
