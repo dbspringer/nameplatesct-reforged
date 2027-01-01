@@ -112,22 +112,22 @@ end
 -- a melee line keeps its targetLife only when it is surely the player's. It
 -- needs the player's swing in its frame: a guardian's swings are in the
 -- player's log too, though UnitExists("pet") is false (warlock-strat, 59
--- swings). It must also be the frame's only melee line, and with a pet the
--- only line, as a Next-Swing Ability's swing comes with a direct line, and a
--- melee line next to it is the pet's.
+-- swings). It must also be the frame's only melee line. Pairing does the same
+-- for a Next-Swing Ability, whose swing has no melee line.
 local function dropUnsureTargets(records)
-	local playerSwings, lines, meleeLines = false, 0, 0
+	local playerSwings, meleeLines = false, 0
 	for _, record in ipairs(records) do
 		if record.kind == "swing" and record.swingType ~= RANGED_SWING then
 			playerSwings = true
-		elseif record.kind == "line" then
-			lines = lines + 1
-			meleeLines = meleeLines + (ns.LineKind.IsMelee(record.lineKind) and 1 or 0)
+		elseif record.kind == "line" and ns.LineKind.IsMelee(record.lineKind) then
+			meleeLines = meleeLines + 1
 		end
 	end
+	if playerSwings and meleeLines == 1 then
+		return
+	end
 	for _, record in ipairs(records) do
-		if record.kind == "line" and ns.LineKind.IsMelee(record.lineKind)
-			and not (playerSwings and meleeLines == 1 and (lines == 1 or record.hasPet == false)) then
+		if record.kind == "line" and ns.LineKind.IsMelee(record.lineKind) then
 			record.targetLife = nil
 		end
 	end
@@ -303,6 +303,13 @@ function Adapter.New(onRecord)
 		return lives[token]
 	end
 
+	-- The plate life of the player's target at a Log Line or a swing, or nil. A
+	-- Trace's targetPlate can also be a word for no Nameplate, such as "none"
+	-- (see Events.lua), which has no life.
+	local function targetLifeOf(entry)
+		return entry.targetPlate and lives[entry.targetPlate] or nil
+	end
+
 	-- The plate life of the player's target at each recent SENT, by its public
 	-- cast GUID, or false when there was none. A SUCCEEDED takes it as its
 	-- startTargetLife: for a cast with a cast time, the player's target at its
@@ -393,10 +400,8 @@ function Adapter.New(onRecord)
 			end
 		elseif event == "COMBAT_LOG_MESSAGE" then
 			if not isRefill(entry[7]) then
-				-- A Trace's targetPlate can also be a word for no Nameplate, such
-				-- as "none" (see Events.lua), which has no life.
 				add(entry, { kind = "line", lineKind = entry.lineKind, hasPet = entry.hasPet,
-					spike = entry.spike, targetLife = entry.targetPlate and lives[entry.targetPlate] or nil })
+					spike = entry.spike, targetLife = targetLifeOf(entry) })
 			end
 		elseif event == "UNIT_SPELLCAST_SENT" then
 			-- entry[4] is the target's name, which can be secret.
@@ -412,7 +417,7 @@ function Adapter.New(onRecord)
 				target = entry.target, targetLife = entry.target and lifeOf(entry.target) or nil,
 				startTargetLife = startLife, hiddenUnits = succeeded and not startLife and hiddenUnitKeys() or nil })
 		elseif event == "PLAYER_SWING" then
-			add(entry, { kind = "swing", swingType = entry[4] })
+			add(entry, { kind = "swing", swingType = entry[4], targetLife = targetLifeOf(entry) })
 		end
 		return count
 	end

@@ -436,8 +436,8 @@ function Pairing.New(options)
 	local frameHits, frameLines = {}, {}
 	-- The cast of the player's latest Next-Swing Ability.
 	local nextSwing
-	-- When the player last swung or used a physical ability, which can make a
-	-- Weapon Proc.
+	-- The player's latest swing or physical ability, which can make a Weapon
+	-- Proc: its time and the plate life of its target.
 	local lastStrike
 	-- The player's ranged attacks that can still be in flight, oldest first.
 	local shots = {}
@@ -968,7 +968,17 @@ function Pairing.New(options)
 		local time, hits, lines = frameTime, frameHits, frameLines
 		frameTime, frameHits, frameLines = nil, {}, {}
 		advance(time)
-		local empty = nextSwing and nextSwing.time == time and emptyReportIn(hits, lines, nextSwing)
+		local nextSwingLanded = nextSwing ~= nil and nextSwing.time == time
+		local empty = nextSwingLanded and emptyReportIn(hits, lines, nextSwing)
+		-- The ability took the player's swing and has a direct line, so a melee
+		-- line of the frame is the pet's or a guardian's, on any mob.
+		if nextSwingLanded then
+			for _, line in ipairs(lines) do
+				if ns.LineKind.IsMelee(line.lineKind) then
+					line.targetLife = nil
+				end
+			end
+		end
 		learnSwingDelays(time, hits, lines, empty)
 		-- Each tick of a channel that burns the player comes with a tick line
 		-- for the burn in the frame of its Hits on the mobs (warlock-sm-armory,
@@ -1007,8 +1017,12 @@ function Pairing.New(options)
 		-- before its strike in one frame (5 direct lines in the Warrior and Paladin
 		-- Traces). A swing or cast of a later frame ends this frame first.
 		for _, line in ipairs(lines) do
-			line.mayBeProc = lastStrike ~= nil and line.time - lastStrike <= PROC_AFTER_SWING
+			line.mayBeProc = lastStrike ~= nil and line.time - lastStrike.time <= PROC_AFTER_SWING
 				and ns.LineKind.Group(line.lineKind) == "direct"
+			-- The player can change target between the strike and its proc's line.
+			if line.mayBeProc then
+				line.targetLife = lastStrike.targetLife
+			end
 			waitingLines[#waitingLines + 1] = line
 		end
 	end
@@ -1049,7 +1063,7 @@ function Pairing.New(options)
 			end
 			local spell = spellTakingEffect(record)
 			if spell and spell.school == School.PHYSICAL and not spell.shot then
-				lastStrike = record.time
+				lastStrike = { time = record.time, targetLife = record.startTargetLife or record.targetLife }
 			end
 			if spell and spell.nextSwing then
 				nextSwing = record
@@ -1076,7 +1090,7 @@ function Pairing.New(options)
 			end
 			hides[#hides + 1] = record.time
 		elseif record.kind == "swing" and record.swingType ~= ns.Adapter.RANGED_SWING then
-			lastStrike = record.time
+			lastStrike = { time = record.time, targetLife = record.targetLife }
 		end
 	end
 

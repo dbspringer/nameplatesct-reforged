@@ -1137,8 +1137,8 @@ describe("Pairing", function()
 		local function hide(time, plate, guid)
 			return { time, "NAME_PLATE_UNIT_REMOVED", plate, guid = guid or "<secret>" }
 		end
-		local function swing(time)
-			return { time, "PLAYER_SWING", 2.45, 0 }
+		local function swing(time, targetPlate)
+			return { time, "PLAYER_SWING", 2.45, 0, targetPlate = targetPlate }
 		end
 		local function logLine(time, lineKind, targetPlate, hasPet)
 			return { time, "COMBAT_LOG_MESSAGE", "|Ky1|k", 1, 1, 1, 0, lineKind = lineKind, targetPlate = targetPlate,
@@ -1163,7 +1163,20 @@ describe("Pairing", function()
 
 		it("keeps a Weapon Proc's line for the Hit on the target", function()
 			local decided = pairEntries({ show(1, "nameplate1"), show(1, "nameplate2"),
-				swing(2), logLine(2, "direct", "nameplate1"), wound(2.2, "nameplate2"), wound(2.5, "nameplate1") })
+				swing(2, "nameplate1"), logLine(2, "direct", "nameplate1"), wound(2.2, "nameplate2"), wound(2.5, "nameplate1") })
+			assert.are.same({ [5] = false, [6] = 4 }, decided)
+		end)
+
+		it("keeps a Weapon Proc's line for its swing's target when the player changes target before the line", function()
+			local decided = pairEntries({ show(1, "nameplate1"), show(1, "nameplate2"),
+				swing(2, "nameplate1"), logLine(2.1, "direct", "nameplate2"), wound(2.3, "nameplate2"), wound(2.5, "nameplate1") })
+			assert.are.same({ [5] = false, [6] = 4 }, decided)
+		end)
+
+		it("keeps a Weapon Proc's line for the target of the ability that set it off", function()
+			local decided = pairEntries({ show(1, "nameplate1"), show(1, "nameplate2"),
+				{ 2, "UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", 17364, target = "nameplate1" },
+				logLine(2.1, "direct", "nameplate2"), wound(2.3, "nameplate2"), wound(2.5, "nameplate1") })
 			assert.are.same({ [5] = false, [6] = 4 }, decided)
 		end)
 
@@ -1209,6 +1222,14 @@ describe("Pairing", function()
 				logLine(2, "swing", "nameplate4"), logLine(2, "swing", "nameplate4"),
 				wound(2.45, "nameplate5"), wound(2.5, "nameplate4") })
 			assert.are.same({ [6] = 4, [7] = 5 }, decided)
+		end)
+
+		it("leaves a guardian's swing line alone in the frame of a Next-Swing Ability", function()
+			local decided = pairEntries({ show(1, "nameplate4"), show(1, "nameplate5"),
+				{ 2, "UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", HEROIC_STRIKE, target = "nameplate4" },
+				swing(2, "nameplate4"), logLine(2, "direct", "nameplate4"), wound(2, "nameplate4"),
+				logLine(2, "swing", "nameplate4"), wound(2.45, "nameplate5") })
+			assert.are.same({ [6] = 5, [8] = 7 }, decided)
 		end)
 
 		it("leaves each line alone when the pet's can be in the player's swing frame", function()
