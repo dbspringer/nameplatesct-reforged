@@ -6,8 +6,10 @@ local _, ns = ...
 -- its direct hit (a spell in this table needs no Spell Facts); whether its
 -- cast also hits; whether it travels to its target first; whether it is
 -- an area spell, whose ticks come as direct Log Lines; and whether each tick
--- also burns the caster, with a tick Log Line in the same frame; and whether
--- it stacks, so that a recast extends its ticks but does not move them.
+-- also burns the caster, with a tick Log Line in the same frame; whether
+-- it stacks, so that a recast extends its ticks but does not move them; and
+-- whether it quickens the player's other DoTs of its school on its unit while
+-- it runs.
 -- Spell Identity reads ticks only from this table (ADR 0004).
 --
 -- From Forever's spell data (wago.tools DB2, build 1.60.1.70888: SpellEffect
@@ -56,6 +58,7 @@ local function ticks(interval, school, duration, kind, ids)
 		area = kind.area == true,
 		burnsSelf = kind.burnsSelf == true,
 		stacks = kind.stacks == true,
+		quickens = kind.quickens == true,
 		-- Sets the order of Possible Spells (see Identity).
 		firstRank = ids[1],
 	}
@@ -121,7 +124,11 @@ do
 	-- 13.6 s). Each tick burns the caster for Fire damage.
 	ticks(1, FIRE, 15, { area = true, burnsSelf = true }, { 1949, 11683, 11684 }) -- Hellfire
 	ticks(3, SHADOW, 30, {}, { 18265, 18879, 18880, 18881 }) -- Siphon Life
-	ticks(1, SHADOW, 6, {}, { 1316697 }) -- Wrack, Forever only (a channel)
+	-- While Wrack runs, the player's other Shadow DoTs on its unit also tick
+	-- half-way between their ticks; the normal ticks and the duration stay. In
+	-- three Combat Log Files all 892 half intervals came with the player's own
+	-- Wrack, and Immolate kept its interval (3 of 3 that Wrack covered).
+	ticks(1, SHADOW, 6, { quickens = true }, { 1316697 }) -- Wrack, Forever only (a channel)
 
 	-- Warrior
 	ticks(3, PHYSICAL, 21, {}, { 772, 6546, 6547, 6548, 11572, 11573, 11574 }) -- Rend

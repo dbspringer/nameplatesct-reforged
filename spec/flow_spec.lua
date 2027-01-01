@@ -868,24 +868,26 @@ describe("Flow", function()
 	-- on Forever only, and the other DoTs and Drain Life (2026-11-21): the
 	-- first Trace with Wrack. Its Labels are all unsure; as above, a row unsure
 	-- only for its secret amount has a sure spell. 29 of its 30 Wrack ticks
-	-- have one: 20 show Wrack's icon, and 9 none. Two of those (hits 260 and 1502) are Tick
-	-- Ties with Bane of Agony; at hit 260 the mob kept Agony's Tick Rhythm when
-	-- its Nameplate showed again at 48.9 s.
-	it("shows Wrack's icon on Wrack's ticks, and no wrong icon", function()
+	-- have one: 17 show Wrack's icon. The others are mostly Tick Ties, many with
+	-- a half-way tick that Wrack gives another DoT.
+	it("shows the icons of Wrack's ticks and of the DoTs it quickens, and no wrong icon", function()
 		local WRACK = 1316697
 		local trace, labels = Trace.LoadLabelled("warlock-wrack")
 		local spellOf = Trace.SureSpells(labels)
-		local wrack, wrong = 0, {}
+		local wrack, others, wrong = 0, 0, {}
 		for _, result in ipairs(run(trace.entries)) do
 			local spell = spellOf[result.hit.entry]
 			if result.spellID == WRACK and spell == WRACK then
 				wrack = wrack + 1
+			elseif result.spellID and result.spellID == spell then
+				others = others + 1
 			end
 			if result.spellID and spell ~= nil and result.spellID ~= spell then
 				wrong[#wrong + 1] = ("hit %d: %s, Label %s"):format(result.hit.entry, result.spellID, tostring(spell))
 			end
 		end
 		assert.are.same({}, wrong)
-		assert.is_true(wrack >= 20, ("%d Wrack ticks shown with Wrack's icon"):format(wrack))
+		assert.is_true(wrack >= 17, ("%d Wrack ticks shown with Wrack's icon"):format(wrack))
+		assert.is_true(others >= 93, ("%d other Hits shown with their icon"):format(others))
 	end)
 end)
