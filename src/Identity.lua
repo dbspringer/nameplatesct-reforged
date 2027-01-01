@@ -1267,6 +1267,34 @@ function Identity.New(saved, class, startedAt)
 		return false
 	end
 
+	-- Whether a DoT of this school that none of the spells in fits can still
+	-- run on this Hit's unit from before its Nameplate showed: a unit that is
+	-- back under a secret GUID has a new plate life, with none of the old one's
+	-- Tick Rhythms, so that DoT's ticks fit no spell. Only a plate life that
+	-- showed after the cast's hid, or after a cast on no known one, can be such
+	-- a unit's. A unit key has no hidAt, as it stays the same when its unit is
+	-- back.
+	local function returnedDotRuns(hit, school, fits, plate)
+		local shownAt = hit.life and hit.life.shownAt
+		if not shownAt then
+			return false
+		end
+		for _, cast in ipairs(dotCasts) do
+			local spell = cast.spellID and ns.TickSpells[cast.spellID]
+			local leftAt
+			if not cast.plate then
+				leftAt = cast.time
+			elseif cast.plate ~= plate then
+				leftAt = cast.plate.hidAt
+			end
+			if spell and not spell.area and spell.school == school and not cast.missed and not fits[cast.spellID]
+				and leftAt and shownAt >= leftAt and hit.time - cast.time <= spell.duration + TICK_TOLERANCE then
+				return true
+			end
+		end
+		return false
+	end
+
 	-- Whether a RIVAL_ONLY spell's tick, from a cast on any unit as in
 	-- rivalDue, is due at this Hit.
 	local function rivalOnlyDue(hit, school)
@@ -1395,11 +1423,11 @@ function Identity.New(saved, class, startedAt)
 		-- its Possible Spells, but only when it can be no other spell's: its
 		-- school is public, no tick of a spell that the tick table leaves out
 		-- is due, at least as many spells fit as ticks came, and no DoT can run
-		-- unseen, from a cast whose spell ID is secret or from before Identity
-		-- started (as before a /reload). A DoT on a unit that hid and is back
-		-- under a secret GUID can still be missing (ADR 0004).
+		-- unseen, from a cast whose spell ID is secret, from before Identity
+		-- started (as before a /reload), or on a unit that hid and can be back
+		-- as this one.
 		if not school or rivalOnly or fits < (together or 1) or secretDotRuns(hit)
-			or hit.time - startedAt <= LONGEST_DOT + TICK_TOLERANCE then
+			or hit.time - startedAt <= LONGEST_DOT + TICK_TOLERANCE or returnedDotRuns(hit, school, moved, plate) then
 			return nil, nil, fits
 		end
 		local spellIDs = {}
