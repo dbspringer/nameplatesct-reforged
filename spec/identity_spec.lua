@@ -2709,19 +2709,20 @@ describe("Spell Identity", function()
 				lineEntry(101, "direct"), hitEntry(101, "nameplate1", SHADOW) }))
 		end)
 
-		-- Codex review: a Nameplate that hides and shows again starts a new
-		-- plate life, which has none of the old one's Tick Rhythms, so a DoT
-		-- cast before the hide ticks there unseen.
-		-- The same for a cast with no known plate life, as its SENT's cast GUID
-		-- was secret.
-		it("gives none to the ticks of a frame while a DoT cast on a plate life that hid, or on none known, can run",
+		-- Codex review: a mob that hides and shows again under a secret GUID
+		-- starts a new plate life, which has none of the old one's Tick
+		-- Rhythms, so a DoT cast before the hide ticks there unseen. The same
+		-- for a cast with no known plate life, as its SENT's cast GUID was
+		-- secret. A list without that DoT could hide its number (Spell Filter).
+		it("gives none to the ticks of a frame on a unit that showed after a DoT's unit hid, or after its cast on none known",
 			function()
 				local sent = { 105, "UNIT_SPELLCAST_SENT", "player", "<secret>", "Cast-105-" .. CORRUPTION, CORRUPTION,
 					target = "nameplate1" }
 				for _, withSent in ipairs({ true, false }) do
-					local entries = { { 100, "NAME_PLATE_UNIT_ADDED", "nameplate1" } }
+					local entries = { { 100, "NAME_PLATE_UNIT_ADDED", "nameplate1", guid = "<secret>" } }
 					for _, group in ipairs({ { withSent and sent or nil }, { targetedCast(105, CORRUPTION) }, { ticks(108) },
-						{ ticks(111) }, { { 111.5, "NAME_PLATE_UNIT_REMOVED", "nameplate1" }, { 112, "NAME_PLATE_UNIT_ADDED", "nameplate1" },
+						{ ticks(111) }, { { 111.5, "NAME_PLATE_UNIT_REMOVED", "nameplate1", guid = "<secret>" },
+						{ 112, "NAME_PLATE_UNIT_ADDED", "nameplate1", guid = "<secret>" },
 						targetedCast(117.0625, SIPHON_LIFE), targetedCast(118, AGONY) }, { ticks(120, 2) } }) do
 						for _, entry in ipairs(group) do
 							entries[#entries + 1] = entry
@@ -2731,22 +2732,28 @@ describe("Spell Identity", function()
 				end
 			end)
 
-		-- A unit whose GUID is public keeps its key when it shows again, so a
-		-- hidden one is not the unit of this tick, and its DoT cannot tick here.
-		-- A secret GUID tells nothing, so the tick's unit can be that unit.
-		it("gives a Tick Tie its spells while a DoT runs on a hidden unit, but only when that unit's GUID is public",
-			function()
-				for guid, want in pairs({ ["Creature-2"] = { CORRUPTION, AGONY }, ["<secret>"] = "none" }) do
-					local castGUID = "Cast-100.5-" .. SIPHON_LIFE
-					assert.are.same({ want }, shown({
-						{ 100, "NAME_PLATE_UNIT_ADDED", "nameplate1", guid = "Creature-1" },
-						{ 100, "NAME_PLATE_UNIT_ADDED", "nameplate2", guid = guid },
-						{ 100.5, "UNIT_SPELLCAST_SENT", "player", "<secret>", castGUID, SIPHON_LIFE, target = "nameplate2" },
-						{ 100.5, "UNIT_SPELLCAST_SUCCEEDED", "player", castGUID, SIPHON_LIFE, "<nil>", target = "nameplate2" },
-						{ 100.75, "NAME_PLATE_UNIT_REMOVED", "nameplate2", guid = guid },
-						targetedCast(102, AGONY), targetedCast(101, CORRUPTION), ticks(104) }), guid)
-				end
-			end)
+		-- The tick's unit can be the hidden one with the DoT only when it showed
+		-- after that one hid, and its GUID is secret: a public GUID keeps its
+		-- unit key. In a dungeon every GUID is secret and mobs die all the time,
+		-- so a mob that was up before the hide must keep its lists.
+		it("gives a Tick Tie its spells while a DoT runs on a hidden unit, unless the tick's unit can be that one", function()
+			local castGUID = "Cast-100.5-" .. SIPHON_LIFE
+			for _, case in ipairs({
+				{ showed = 100, guids = { "<secret>", "<secret>" }, want = { CORRUPTION, AGONY } },
+				{ showed = 100.8, guids = { "<secret>", "<secret>" }, want = "none" },
+				{ showed = 100.8, guids = { "Creature-1", "Creature-2" }, want = { CORRUPTION, AGONY } },
+			}) do
+				local entries = {
+					{ 100, "NAME_PLATE_UNIT_ADDED", "nameplate2", guid = case.guids[2] },
+					{ 100.5, "UNIT_SPELLCAST_SENT", "player", "<secret>", castGUID, SIPHON_LIFE, target = "nameplate2" },
+					{ 100.5, "UNIT_SPELLCAST_SUCCEEDED", "player", castGUID, SIPHON_LIFE, "<nil>", target = "nameplate2" },
+					{ 100.75, "NAME_PLATE_UNIT_REMOVED", "nameplate2", guid = case.guids[2] },
+					targetedCast(102, AGONY), targetedCast(101, CORRUPTION), ticks(104) }
+				table.insert(entries, case.showed == 100 and 1 or 5,
+					{ case.showed, "NAME_PLATE_UNIT_ADDED", "nameplate1", guid = case.guids[1] })
+				assert.are.same({ case.want }, shown(entries), case.showed .. " " .. case.guids[1])
+			end
+		end)
 
 		-- A cast whose spell ID is secret can be a DoT that fits too.
 		it("gives none to a Tick Tie while a cast with a secret spell ID can run", function()

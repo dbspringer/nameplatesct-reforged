@@ -198,7 +198,10 @@ function Adapter.New(onRecord)
 	-- A Hit keeps the life that its reports came in, so Flow knows whether its
 	-- Nameplate hid, and which one, however often the token moves on before
 	-- Pairing decides the Hit. At the hide, hid is the Nameplate as it hid
-	-- (see Flow.New); reused says that its frame has shown a unit since.
+	-- (see Flow.New); reused says that its frame has shown a unit since. shownAt
+	-- and hidAt are when it showed and hid, so Identity knows whether two plate
+	-- lives can be one unit's; shownAt is nil when it showed before the first
+	-- event.
 	-- unitKey is what all plate lives of one unit share, so Identity keeps the
 	-- unit's Tick Rhythms and casts when its Nameplate hides and shows again.
 	-- A plate life whose unit's GUID is secret or not known has none.
@@ -324,7 +327,7 @@ function Adapter.New(onRecord)
 		frameTime = time
 
 		if event == "NAME_PLATE_UNIT_ADDED" then
-			local life = { unitKey = unitKeyOf(entry) }
+			local life = { unitKey = unitKeyOf(entry), shownAt = time }
 			lives[entry[3]] = life
 			if entry.frame then
 				if lifeOnFrame[entry.frame] then
@@ -336,6 +339,7 @@ function Adapter.New(onRecord)
 			local life = lifeOf(entry[3])
 			life.hid = { frame = entry.frame, wasTarget = entry.wasTarget, classification = entry.classification,
 				isBoss = entry.isBoss, isPlayer = entry.isPlayer }
+			life.hidAt = time
 			if entry.frame then
 				lifeOnFrame[entry.frame] = life
 			end

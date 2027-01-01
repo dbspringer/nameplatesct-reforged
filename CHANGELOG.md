@@ -3,6 +3,7 @@
 ## 25
 
 - With Wrack on a mob, more of your Corruption, Siphon Life, and Bane of Agony ticks now show their icon. Wrack makes them tick twice as fast, so more ticks can be from two spells at once, and those show no icon, or possible icons. That includes some of Wrack's own ticks.
+- In dungeons, more ticks that could be from two or three of your spells now show their possible icons, if you have Display Possible Icons on. If your spell filter lists all of those spells, it now hides these numbers too.
 
 ## 24
 
