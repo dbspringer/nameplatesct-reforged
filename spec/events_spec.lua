@@ -95,6 +95,47 @@ describe("Events, with no recording on", function()
 		assert.are.equal("CRITICAL", shown[1].hit.descriptor)
 	end)
 
+	it("shows a swing's Hit on the player's target, and none on another mob", function()
+		_G.Blizzard_CombatLog_Filters = fixedFilters()
+		finally(function() _G.Blizzard_CombatLog_Filters = nil end)
+		local colour = ns.LineKind.EventColours().SWING_DAMAGE
+		local shown = start()
+		fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+		fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
+		now = 2
+		fire("PLAYER_SWING", 2.45, 0)
+		fire("COMBAT_LOG_MESSAGE", "|Ky1|k", colour.r, colour.g, colour.b, 0)
+		now = 2.4
+		fire("UNIT_COMBAT", "nameplate2", "WOUND", "", "<secret>", 1)
+		now = 2.45
+		fire("UNIT_COMBAT", "nameplate1", "WOUND", "", "<secret>", 1)
+		finish()
+		assert.are.equal(1, #shown)
+		assert.are.equal("nameplate1", shown[1].hit.unit)
+	end)
+
+	it("shows a Weapon Proc's Hit on the swing's target when the player changes target before its line", function()
+		_G.Blizzard_CombatLog_Filters = fixedFilters()
+		local isUnit, target = _G.UnitIsUnit, "nameplate1"
+		_G.UnitIsUnit = function(a, b) return a == b or (a == "target" and b == target) end
+		finally(function() _G.Blizzard_CombatLog_Filters, _G.UnitIsUnit = nil, isUnit end)
+		local colour = ns.LineKind.EventColours().SPELL_DAMAGE
+		local shown = start()
+		fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+		fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
+		now = 2
+		fire("PLAYER_SWING", 2.45, 0)
+		now, target = 2.1, "nameplate2"
+		fire("COMBAT_LOG_MESSAGE", "|Ky1|k", colour.r, colour.g, colour.b, 0)
+		now = 2.3
+		fire("UNIT_COMBAT", "nameplate2", "WOUND", "", "<secret>", 1)
+		now = 2.5
+		fire("UNIT_COMBAT", "nameplate1", "WOUND", "", "<secret>", 1)
+		finish()
+		assert.are.equal(1, #shown)
+		assert.are.equal("nameplate1", shown[1].hit.unit)
+	end)
+
 	it("shows a wand's Hit 0.283 s after its shot line, on the shot's target", function()
 		_G.Blizzard_CombatLog_Filters = fixedFilters()
 		local shown = start()
@@ -363,19 +404,17 @@ describe("Events, with a recording on", function()
 		end
 
 		it("still gives Flow the event when a recording's query fails", function()
-			exists.target, exists.pet = true, "throw"
-			exists.pettarget = "throw"
-			same["target=nameplate1"] = "throw"
+			exists.pet, exists.pettarget = "throw", "throw"
 			local pushed = catchFlow()
 			startWithPlates()
 			fire("PLAYER_SWING", 2.6, 0)
-			assert.are.same({ "error", "error" }, { recorded.PLAYER_SWING.targetPlate, recorded.PLAYER_SWING.petTargetPlate })
+			assert.are.equal("error", recorded.PLAYER_SWING.petTargetPlate)
 			fire("UNIT_COMBAT", "nameplate1", "WOUND", "", "<secret>", 1)
 			assert.are.equal("error", recorded.UNIT_COMBAT.petThreat)
 			assert.are.same({ "PLAYER_SWING", "UNIT_COMBAT" }, { pushed[3][2], pushed[4][2] })
 		end)
 
-		it("gives Flow none of these fields, and asks for no threat with no recording", function()
+		it("gives Flow none of the fields that are for a Trace only, and asks for no threat with no recording", function()
 			exists.target, exists.pettarget, exists.pet = true, true, true
 			threat.player = 3
 			local pushed = catchFlow()
@@ -390,7 +429,7 @@ describe("Events, with a recording on", function()
 			assert.are.equal(0, threatCalls)
 			assert.are.equal(10, #pushed)
 			for _, entry in ipairs(pushed) do
-				for _, key in ipairs({ "targetPlate", "petTargetPlate", "playerThreat", "petThreat" }) do
+				for _, key in ipairs({ "petTargetPlate", "playerThreat", "petThreat" }) do
 					assert.is_nil(entry[key])
 				end
 			end

@@ -220,9 +220,15 @@ local function onEvent(_, event, ...)
 		entry.colouring = lineColouring(saved)
 		entry.lineKind = ns.LineKind.Of(entry[4], entry[5], entry[6], ns.LogFilter.Reading(saved))
 		entry.hasPet = isTrue(UnitExists("pet"))
+		-- The Nameplate of the player's target as the line comes. Pairing reads
+		-- it for the player's swings, which land on their target.
+		entry.targetPlate = plateFor("target")
 		if entry.lineKind == "direct" then
 			entry.spike = shieldSpike()
 		end
+	elseif event == "PLAYER_SWING" then
+		-- A Weapon Proc hits the target of its swing (see Pairing).
+		entry.targetPlate = plateFor("target")
 	elseif CAST_EVENTS[event] and unit == "player" then
 		-- The Nameplate of the player's target at this cast event, which the
 		-- cast need not aim at. Pairing reads it for a Next-Swing Ability.
@@ -243,8 +249,9 @@ local function onEvent(_, event, ...)
 		if isPlateEvent or event == "UNIT_COMBAT" then
 			extra.guid = UnitGUID(unit)
 		end
-		-- Fields that no rule reads yet, for scoring target and threat rules on
-		-- Traces. A cast has its live target already.
+		-- Fields for scoring target and threat rules on Traces. No rule reads
+		-- them yet, except targetPlate, which here also tells why there is no
+		-- Nameplate. A cast has its live target already.
 		if event == "COMBAT_LOG_MESSAGE" or event == "PLAYER_SWING" or CAST_EVENTS[event] then
 			if not CAST_EVENTS[event] then
 				extra.targetPlate = recordedPlate("target")

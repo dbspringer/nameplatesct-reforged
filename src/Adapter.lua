@@ -108,6 +108,31 @@ local function markPetSwings(records)
 	end
 end
 
+-- The pet, or a guardian, can attack another mob than the player's target, so
+-- a melee line keeps its targetLife only when it is surely the player's. It
+-- needs the player's swing in its frame: a guardian's swings are in the
+-- player's log too, though UnitExists("pet") is false (warlock-strat, 59
+-- swings). It must also be the frame's only melee line. Pairing does the same
+-- for a Next-Swing Ability, whose swing has no melee line.
+local function dropUnsureTargets(records)
+	local playerSwings, meleeLines = false, 0
+	for _, record in ipairs(records) do
+		if record.kind == "swing" and record.swingType ~= RANGED_SWING then
+			playerSwings = true
+		elseif record.kind == "line" and ns.LineKind.IsMelee(record.lineKind) then
+			meleeLines = meleeLines + 1
+		end
+	end
+	if playerSwings and meleeLines == 1 then
+		return
+	end
+	for _, record in ipairs(records) do
+		if record.kind == "line" and ns.LineKind.IsMelee(record.lineKind) then
+			record.targetLife = nil
+		end
+	end
+end
+
 -- The game sends one report of a Hit for each token that names the unit. So,
 -- for one unit and action in a frame, the token with the most reports gives
 -- the number of Hits, and the Nth report of each token is a repeat of the Nth
@@ -187,6 +212,7 @@ function Adapter.New(onRecord)
 			table.sort(records, byEntry)
 		end
 		markPetSwings(records)
+		dropUnsureTargets(records)
 		local closed = records
 		records, reports, frameTime = {}, {}, nil
 		for _, record in ipairs(closed) do
@@ -275,6 +301,13 @@ function Adapter.New(onRecord)
 	local function lifeOf(token)
 		lives[token] = lives[token] or {}
 		return lives[token]
+	end
+
+	-- The plate life of the player's target at a Log Line or a swing, or nil. A
+	-- Trace's targetPlate can also be a word for no Nameplate, such as "none"
+	-- (see Events.lua), which has no life.
+	local function targetLifeOf(entry)
+		return entry.targetPlate and lives[entry.targetPlate] or nil
 	end
 
 	-- The plate life of the player's target at each recent SENT, by its public
@@ -368,7 +401,7 @@ function Adapter.New(onRecord)
 		elseif event == "COMBAT_LOG_MESSAGE" then
 			if not isRefill(entry[7]) then
 				add(entry, { kind = "line", lineKind = entry.lineKind, hasPet = entry.hasPet,
-					spike = entry.spike })
+					spike = entry.spike, targetLife = targetLifeOf(entry) })
 			end
 		elseif event == "UNIT_SPELLCAST_SENT" then
 			-- entry[4] is the target's name, which can be secret.
@@ -384,7 +417,7 @@ function Adapter.New(onRecord)
 				target = entry.target, targetLife = entry.target and lifeOf(entry.target) or nil,
 				startTargetLife = startLife, hiddenUnits = succeeded and not startLife and hiddenUnitKeys() or nil })
 		elseif event == "PLAYER_SWING" then
-			add(entry, { kind = "swing", swingType = entry[4] })
+			add(entry, { kind = "swing", swingType = entry[4], targetLife = targetLifeOf(entry) })
 		end
 		return count
 	end

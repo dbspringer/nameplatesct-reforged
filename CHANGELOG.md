@@ -1,5 +1,9 @@
 # Changelog
 
+## 26
+
+- When you and other players fight several mobs at once, your melee number no longer shows on a mob that isn't your target, and fewer of your own melee numbers go missing.
+
 ## 25
 
 - With Wrack on a mob, more of your Corruption, Siphon Life, and Bane of Agony ticks now show their icon. Wrack makes them tick twice as fast, so more ticks (some of Wrack's own too) could be from two spells, and those show no icon, or possible icons.

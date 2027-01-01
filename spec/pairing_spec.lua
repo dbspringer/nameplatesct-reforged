@@ -1112,6 +1112,134 @@ describe("Pairing", function()
 		end)
 	end)
 
+	-- These run raw entries through the adapter, as the rule needs the plate
+	-- lives that it gives to a line's target and to a Hit.
+	describe("with the player's target known at a melee line", function()
+		-- Pairs the entries' Hits; gives each Hit's line by the Hit's entry.
+		local function pairEntries(entries)
+			local decided = {}
+			local pairing = Pairing.New({
+				onDecision = function(decidedHit, decidedLine)
+					decided[decidedHit.entry] = decidedLine and decidedLine.entry or false
+				end,
+			})
+			local adapter = Adapter.New(pairing.Push)
+			for _, entry in ipairs(entries) do
+				adapter.Push(entry)
+			end
+			adapter.Tick(math.huge)
+			pairing.Tick(math.huge)
+			return decided
+		end
+		local function show(time, plate, guid)
+			return { time, "NAME_PLATE_UNIT_ADDED", plate, guid = guid or "<secret>" }
+		end
+		local function hide(time, plate, guid)
+			return { time, "NAME_PLATE_UNIT_REMOVED", plate, guid = guid or "<secret>" }
+		end
+		local function swing(time, targetPlate)
+			return { time, "PLAYER_SWING", 2.45, 0, targetPlate = targetPlate }
+		end
+		local function logLine(time, lineKind, targetPlate, hasPet)
+			return { time, "COMBAT_LOG_MESSAGE", "|Ky1|k", 1, 1, 1, 0, lineKind = lineKind, targetPlate = targetPlate,
+				hasPet = hasPet or false }
+		end
+		local function wound(time, plate)
+			return { time, "UNIT_COMBAT", plate, "WOUND", "", "<secret>", 1, plate = plate }
+		end
+
+		it("gives a swing line to the Hit on the target, not to an earlier Hit on another mob", function()
+			-- Hits 1326 and 1327 of a party Druid's recording.
+			local decided = pairEntries({ show(1, "nameplate4"), show(1, "nameplate5"),
+				swing(2), logLine(2, "swing", "nameplate4"), wound(2.426, "nameplate5"), wound(2.476, "nameplate4") })
+			assert.are.same({ [5] = false, [6] = 4 }, decided)
+		end)
+
+		it("gives a swing line to no Hit when only another mob's came", function()
+			local decided = pairEntries({ show(1, "nameplate4"), show(1, "nameplate5"),
+				swing(2), logLine(2, "swing", "nameplate4"), wound(2.45, "nameplate5") })
+			assert.is_false(decided[5])
+		end)
+
+		it("keeps a Weapon Proc's line for the Hit on the target", function()
+			local decided = pairEntries({ show(1, "nameplate1"), show(1, "nameplate2"),
+				swing(2, "nameplate1"), logLine(2, "direct", "nameplate1"), wound(2.2, "nameplate2"), wound(2.5, "nameplate1") })
+			assert.are.same({ [5] = false, [6] = 4 }, decided)
+		end)
+
+		it("keeps a Weapon Proc's line for its swing's target when the player changes target before the line", function()
+			local decided = pairEntries({ show(1, "nameplate1"), show(1, "nameplate2"),
+				swing(2, "nameplate1"), logLine(2.1, "direct", "nameplate2"), wound(2.3, "nameplate2"), wound(2.5, "nameplate1") })
+			assert.are.same({ [5] = false, [6] = 4 }, decided)
+		end)
+
+		it("keeps a Weapon Proc's line for the target of the ability that set it off", function()
+			local decided = pairEntries({ show(1, "nameplate1"), show(1, "nameplate2"),
+				{ 2, "UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", 17364, target = "nameplate1" },
+				logLine(2.1, "direct", "nameplate2"), wound(2.3, "nameplate2"), wound(2.5, "nameplate1") })
+			assert.are.same({ [5] = false, [6] = 4 }, decided)
+		end)
+
+		it("gives a swing line to any mob's Hit when the target has no known Nameplate", function()
+			for _, target in ipairs({ "none", "noPlate", "<secret>", "error", false }) do
+				local decided = pairEntries({ show(1, "nameplate5"),
+					swing(2), logLine(2, "swing", target or nil), wound(2.45, "nameplate5") })
+				assert.are.equal(3, decided[4])
+			end
+		end)
+
+		it("tells a new mob on the target's old token from the target by its GUID", function()
+			local function hitAfterReuse(guid)
+				return pairEntries({ show(1, "nameplate4", "Creature-1"), swing(2), logLine(2, "swing", "nameplate4"),
+					hide(2.1, "nameplate4", "Creature-1"), show(2.2, "nameplate4", guid), wound(2.45, "nameplate4") })[6]
+			end
+			assert.is_false(hitAfterReuse("Creature-2"))
+			assert.are.equal(3, hitAfterReuse("Creature-1"))
+		end)
+
+		it("keeps the Hit of a mob that showed after the target hid when the GUIDs are secret, as it can be the target", function()
+			local decided = pairEntries({ show(1, "nameplate4"), swing(2), logLine(2, "swing", "nameplate4"),
+				hide(2.1, "nameplate4"), show(2.2, "nameplate6"), wound(2.45, "nameplate6") })
+			assert.are.equal(3, decided[6])
+		end)
+
+		it("leaves the pet's line alone, as the pet can attack another mob", function()
+			local decided = pairEntries({ show(1, "nameplate4"), show(1, "nameplate5"),
+				logLine(2, "swing", "nameplate4", true), wound(2.45, "nameplate5") })
+			assert.are.equal(3, decided[4])
+		end)
+
+		it("leaves a swing line alone with no swing of the player's in its frame, as a guardian's is no pet's", function()
+			-- A Warlock's guardian in Stratholme: its swings are in the player's
+			-- log, and UnitExists("pet") is false.
+			local decided = pairEntries({ show(1, "nameplate4"), show(1, "nameplate5"),
+				logLine(2, "swing", "nameplate4"), wound(2.45, "nameplate5") })
+			assert.are.equal(3, decided[4])
+		end)
+
+		it("leaves both lines alone when a guardian's swing line can be in the player's swing frame", function()
+			local decided = pairEntries({ show(1, "nameplate4"), show(1, "nameplate5"), swing(2),
+				logLine(2, "swing", "nameplate4"), logLine(2, "swing", "nameplate4"),
+				wound(2.45, "nameplate5"), wound(2.5, "nameplate4") })
+			assert.are.same({ [6] = 4, [7] = 5 }, decided)
+		end)
+
+		it("leaves a guardian's swing line alone in the frame of a Next-Swing Ability", function()
+			local decided = pairEntries({ show(1, "nameplate4"), show(1, "nameplate5"),
+				{ 2, "UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", HEROIC_STRIKE, target = "nameplate4" },
+				swing(2, "nameplate4"), logLine(2, "direct", "nameplate4"), wound(2, "nameplate4"),
+				logLine(2, "swing", "nameplate4"), wound(2.45, "nameplate5") })
+			assert.are.same({ [6] = 5, [8] = 7 }, decided)
+		end)
+
+		it("leaves each line alone when the pet's can be in the player's swing frame", function()
+			local decided = pairEntries({ show(1, "nameplate4"), show(1, "nameplate5"), swing(2),
+				logLine(2, "swing", "nameplate4", true), logLine(2, "swing", "nameplate4", true),
+				wound(2.45, "nameplate5"), wound(2.5, "nameplate4") })
+			assert.are.same({ [6] = 4, [7] = 5 }, decided)
+		end)
+	end)
+
 	describe("on the Warlock Traces", function()
 		for _, name in ipairs(Trace.NAMES) do
 			it("gives every Hit in " .. name .. " the Log Line of its Label", function()
